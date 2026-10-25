@@ -26,8 +26,10 @@ for (const pg of pages) {
     const src = path.join(root, 'media', pg.html);
     const out = path.join(root, 'src', pg.out);
     if (!fs.existsSync(src)) {
-        if (fs.existsSync(out)) { console.log('embed-media: media/' + pg.html + ' not found, keeping the existing src/' + pg.out); continue; }
-        console.error('embed-media: neither media/' + pg.html + ' nor src/' + pg.out + ' exists'); process.exit(1);
+        // Stop instead of keeping the old generated file: that is how the page silently fell behind src/valueTree.ts
+        // before. media/*.html is the source of the pages and must be in the repository.
+        console.error('embed-media: media/' + pg.html + ' is missing. It is the source of src/' + pg.out + ' - restore it (git) before building.');
+        process.exit(1);
     }
     let html = fs.readFileSync(src, 'utf8');
     for (const marker of Object.keys(pg.inject || {})) {

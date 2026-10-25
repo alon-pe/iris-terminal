@@ -14,6 +14,8 @@ An advanced **Auto-SSL Terminal Bridge** for InterSystems IRIS and Caché. This 
 * **Zero-Touch Login**: Automatically injects credentials from your `intersystems.servers` configuration.
 * **Live Namespace Tracking**: The terminal tab dynamically renames itself based on your current `$Namespace` (e.g., `USER>`, `ENSDEMO>`).
 * **Legacy Encoding Support**: Full support for **Windows-1255** and **UTF-8**, ensuring Hebrew characters render correctly.
+* **Disconnect / Reconnect**: right-click the terminal tab > **IRIS: Disconnect Terminal** drops a connection that hangs right away, instead of waiting for it to time out (the tab stays; Enter or R reconnects). **IRIS: Reconnect Terminal** also works on a connection that hangs but still counts as connected; if output arrived in the last few seconds it asks first, since the IRIS process and its variables end.
+* **Runtime errors are links**: `Ctrl+Click` an error location such as `<UNDEFINED>zGetData+3^My.App.Cls.1 *x` or `<DIVIDE>Calc+12^WBLRCALC` (also `zRun+2^Tafnit.App.Run.1` in a stack listing) to open the INT code that ran - `My.App.Cls.1.int`, `WBLRCALC.int` - exactly at that line, on the terminal's server and namespace. When the server does not keep the INT (a class compiled without `k`), the class method opens instead, at the line it most likely is, and a message says so.
 
 ### 🔍 Data Inspector (formerly Global Viewer)
 * **Terminal Link Provider**: High-speed regex detection for Global references in your terminal. `Ctrl+Click` any global line to inspect it.
@@ -22,6 +24,9 @@ An advanced **Auto-SSL Terminal Bridge** for InterSystems IRIS and Caché. This 
 * **Pin to compare**: pin one entry, select another (or click a new global) and the two are shown side by side with the differing pieces highlighted.
 * **Piece Explorer**: Splits global data by `*` (or `^`, `|`, `~`, or any delimiter you type) into numbered pieces, with per-entry piece search, *Hide empty* and a *Copy* button per piece. Up / Down arrows move through the sidebar.
 * **BiDi / Hebrew "Flip"**: Specialized logic to handle "Visual Hebrew" (reversed text) often found in legacy Caché systems. Includes smart character swapping for parentheses and brackets.
+
+* **Where it opens**: next to the editor by default, or in its own floating window with the setting `iris-terminal.dataInspector.openIn: "floating"`. After that it stays wherever it is - a column you moved it to, or its floating window - and new captures go there.
+* Captures are kept between sessions in a file in the extension's own storage folder (not in VS Code's settings storage, which every window loads at startup). Captures from earlier versions move there by themselves.
 
 ### 🌳 JSON values and zw output in the Data Inspector
 * **JSON values open as a tree.** When a global's value is a JSON object or array (`^mtempTest("repay")={"data":{...}}`), the viewer shows it as a collapsible tree instead of one long piece. A **Pieces | JSON** switch in the detail pane goes back to the piece view for that entry.
@@ -112,6 +117,17 @@ Setting: `iris-terminal.sendSelection.lookupMacros`.
 
 **Kills on globals.** When the code (or, for *Run in Terminal*, the body of the label / method it calls) has a `kill` or `zkill` on a global, it is never run straight away: the *Fill in variables* tab opens even when there is nothing to fill in. The kill target is marked with a light dotted underline in the code, and a line next to *Run* / *Cancel* says what will be killed, as written: `Running will kill ^mtempTest(id,i)`, or `the whole global ^tmp` when there are no subscripts. A subscript you fill in shows its value (`^mtempTest(55,i)`); loop variables and expressions stay as they are, since they are only known when it runs. `kill @x` is listed as an indirect reference; process-private `^||x` globals are not listed. Only kills written in that code are seen, not ones inside other methods it calls.
 
+**Old-style code.** Everything is sent as one line, so code that only works line by line is rewritten first so it means the same: a `FOR` or `IF` without braces covers just the rest of its line, and dot blocks (`D` at the end of a line, then lines starting with `.`) become braces. Code that already uses braces, and single lines, are sent as they are.
+
+```objectscript
+f i=1:1:3 D           ->   f i=1:1:3 {  s x=i  if x>2 {  w x,! } }
+.s x=i
+.if x>2 D
+..w x,!
+```
+
+A dot block with a `QUIT` in it becomes `do { ... } while 0`, so `QUIT` leaves just that block, as before. What cannot be rewritten safely is pointed out in the *Fill in variables* tab before anything runs: an `ELSE` without braces or `$TEST` (they depend on an earlier `IF`), and a label at the start of a line.
+
 **Edit the code.** **✎ Edit** turns the code into a text box, with what you have filled in so far already in it. Enter adds a line (it is all flattened to one line when sent), **Run** or **Ctrl+Enter** runs it, **Esc** drops the edits and goes back to the fields. **✎ Done** goes back to the fields for the edited code; Run does the same when your edit added a variable that needs a value, so nothing is sent half filled in. **Ctrl+Enter** runs from the fields too.
 
 **Snippets.** **Save as snippet** (in the Fill-in tab) keeps the code with its variables as written (no values) under a name; the **+** in the Snippets tab saves the editor's selection directly. Snippets are not tied to a terminal or a namespace and are the same in every workspace. The **Snippets** tab in the bottom panel lists them: each row shows what it needs (`fill in: customerId · .outSearch`, or `runs as is`), and a ⚠ icon with `kills ^g(id)` when it kills a global. The arrow shows the first 5 lines of its code (a longer one ends with *… N more lines - open the code*); hovering shows all of it in color with **Run · Edit code · Rename** links. Indentation is drawn narrow there: each level (a tab, or 4 leading spaces) is shown 1 space wide by default, display only (the saved code is not changed). The **Tab Width** menu (right-click a snippet, or the dropdown in the tab's title bar) switches between 1, 2, 3 and 4 spaces (setting `iris-terminal.snippets.tabSize`). **Double-click** a row (two clicks within half a second) or press **Enter** to run it; the row icons run, edit, rename and delete; **F2** renames, **Del** deletes, typing filters. **Edit code** opens the code in the Fill-in tab's edit mode: **Save** (Ctrl+S) updates the snippet, **Save and run** saves and runs it, Esc cancels. **IRIS: Run Snippet...** lists them too. Running one: the terminal is chosen the usual way (the only one, asked when there are several, opened when there is none), then a list asks **which namespace** to run in, with the terminal's current one first (Enter = run there, no `zn`); picking another adds `zn "NS"` in front. The server's namespace list is read once per VS Code session over a short hidden connection (like Global Watch), so the first time it fills in after a second or two; a namespace name can also be typed. Then the *Fill in variables* tab asks for the snippet's variables.
@@ -140,6 +156,8 @@ The extension leverages your existing InterSystems server definitions. Ensure yo
         "description": "Production Server"
     }
 }
+```
+
 ### ▶ Run in Terminal (link above labels, functions and methods)
 A **Run in Terminal** link appears next to *Debug | Copy Invocation* above every label in `.mac` / `.int` files and every `Method` / `ClassMethod` in `.cls` files. Click it and the call is built, run through the same *Fill in variables* step, and sent to the IRIS terminal:
 

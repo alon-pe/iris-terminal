@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP}} 'unsafe-inline'; script-src 'nonce-{{NONCE}}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Watch</title>
+<style>
+:root{
+  --bg:var(--vscode-panel-background,var(--vscode-editor-background,#1e1e1e));
+  --fg:var(--vscode-foreground,#ccc);
+  --dim:var(--vscode-descriptionForeground,#8a8a8a);
+  --bd:var(--vscode-panel-border,#3c3c3c);
+  --bar:var(--vscode-editorGroupHeader-tabsBackground,#252526);
+  --inp-bg:var(--vscode-input-background,#3c3c3c);
+  --inp-fg:var(--vscode-input-foreground,#ccc);
+  --btn-bg:var(--vscode-button-background,#0e639c);
+  --btn-fg:var(--vscode-button-foreground,#fff);
+  --btn2-bg:var(--vscode-button-secondaryBackground,#3a3d41);
+  --btn2-fg:var(--vscode-button-secondaryForeground,#fff);
+  --head:var(--vscode-sideBarSectionHeader-background,#2a2d2e);
+  --hover:var(--vscode-list-hoverBackground,#2a2d2e);
+  --focus:var(--vscode-focusBorder,#007fd4);
+  --key:var(--vscode-debugTokenExpression-name,#9cdcfe);
+  --str:var(--vscode-debugTokenExpression-string,#ce9178);
+  --warn:var(--vscode-editorWarning-foreground,#e2c08d);
+  --error:var(--vscode-errorForeground,#f48771);
+  --ok:var(--vscode-testing-iconPassed,#3fb950);
+  --chg:rgba(226,192,141,.20); --new:rgba(63,185,80,.20); --rem:rgba(244,135,113,.20);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,sans-serif);display:flex;flex-direction:column}
+.srv{display:flex;align-items:flex-end;background:var(--bar);border-bottom:1px solid var(--bd);padding:0 6px;gap:2px;overflow-x:auto;flex:none}
+.st{display:flex;align-items:center;gap:7px;padding:5px 8px 5px 12px;border:1px solid transparent;border-bottom:0;border-radius:4px 4px 0 0;cursor:pointer;color:var(--dim);white-space:nowrap;margin-bottom:-1px}
+.st:hover{color:var(--fg)}
+.st.on{background:var(--bg);border-color:var(--bd);color:var(--fg)}
+.dot{width:8px;height:8px;border-radius:50%;background:#777;flex:none}
+.dot.c{background:var(--ok)}.dot.p{background:#d29922;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
+.st .x{color:var(--dim);padding:0 4px;border-radius:3px}.st .x:hover{background:var(--hover);color:var(--error)}
+.plus{padding:4px 12px;color:var(--dim);cursor:pointer;border-radius:4px;margin:0 0 3px 4px;white-space:nowrap}.plus:hover{background:var(--hover);color:var(--fg)}
+.bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--bd);background:var(--bar);flex:none}
+.sw{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.sw i{width:30px;height:16px;border-radius:9px;background:#666;position:relative;transition:.15s;flex:none}
+.sw i:after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#eee;transition:.15s}
+.sw.on i{background:#0e8a3e}.sw.on i:after{left:16px}
+.sw.dis{opacity:.45;pointer-events:none}
+input[type=number],input[type=text],select{background:var(--inp-bg);color:var(--inp-fg);border:1px solid transparent;border-radius:2px;padding:3px 6px;font:inherit}
+input:focus,select:focus,button:focus-visible{outline:1px solid var(--focus);outline-offset:-1px}
+input[type=number]{width:56px}
+button{background:var(--btn-bg);color:var(--btn-fg);border:0;border-radius:2px;padding:4px 10px;font:inherit;cursor:pointer}
+button.sec{background:var(--btn2-bg);color:var(--btn2-fg)}
+button:hover:not(:disabled){filter:brightness(1.15)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.ico{padding:3px 8px;font-size:15px;line-height:1.2}
+button svg{vertical-align:-3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+button.spin span{display:inline-block;animation:spin 1s linear infinite}
+.dim{color:var(--dim)}.sp{flex:1}.cd{min-width:90px;font-variant-numeric:tabular-nums}
+.scroll{flex:1;overflow:auto;min-height:0}
+.banner{padding:7px 12px;background:rgba(210,153,34,.18);border-bottom:1px solid rgba(210,153,34,.5);color:var(--warn);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.add{padding:7px 12px;border-bottom:1px solid var(--bd)}
+.add .row{display:flex;gap:8px;align-items:center}
+.add input[type=text]{flex:1;min-width:80px;font-family:var(--vscode-editor-font-family,monospace)}
+.add select{font-family:var(--vscode-editor-font-family,monospace);min-width:96px;max-width:200px}
+.hint{font-size:12px;margin-top:4px}
+.live{font-size:12px;margin-top:4px;min-height:17px;color:var(--dim)}
+.live.bad{color:var(--warn)}
+.add{position:relative}
+button.q{width:24px;height:24px;padding:0;border-radius:50%;font-weight:600;line-height:1;flex:none}
+.pop{position:absolute;right:12px;top:100%;z-index:20;margin-top:-2px;max-width:min(560px,calc(100% - 24px));background:var(--vscode-editorHoverWidget-background,#252526);color:var(--fg);border:1px solid var(--vscode-editorHoverWidget-border,var(--bd));border-radius:4px;padding:8px 12px;box-shadow:0 4px 14px rgba(0,0,0,.45);font-size:12px}
+.pop h4{margin:0 0 4px;font-size:12px;font-weight:600}
+.pop table{border-collapse:collapse}
+.pop td{padding:1px 14px 1px 0;vertical-align:top;color:var(--dim)}
+.pop td:first-child{white-space:nowrap}
+code{font:var(--vscode-editor-font-size,12px) var(--vscode-editor-font-family,monospace);color:var(--key)}
+.err{color:var(--error);font-size:12px;margin-top:4px}
+.watch{border-bottom:1px solid var(--bd)}
+.wh{display:flex;align-items:center;gap:8px;padding:5px 12px;background:var(--head);flex-wrap:wrap}
+.wh .car{cursor:pointer;width:14px;color:var(--dim);user-select:none}
+.wh code{font:var(--vscode-editor-font-size,13px) var(--vscode-editor-font-family,monospace);color:var(--key);word-break:break-all}
+.ns{font:11px var(--vscode-editor-font-family,monospace);background:var(--btn2-bg);color:var(--warn);border-radius:3px;padding:0 6px}
+.wh .mean{color:var(--dim);font-size:12px;flex:1;min-width:120px}
+.badge{font-size:11px;border-radius:9px;padding:0 7px;background:#555;color:#fff}
+.badge.hot{background:#b58900}.badge.na{background:var(--btn2-bg);color:var(--dim)}.badge.bad{background:#a1260d}
+.x2{cursor:pointer;color:var(--dim);padding:0 4px}.x2:hover{color:var(--error)}
+.res{padding:2px 0}
+.r{display:flex;gap:10px;padding:2px 12px 2px 34px;font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace);align-items:baseline;flex-wrap:wrap}
+.r:hover{background:var(--hover)}
+.r .ref{word-break:break-all}
+.r .eq{color:var(--dim)}.r .v{color:var(--str);white-space:pre-wrap;word-break:break-word}
+.r .grp{color:var(--dim);font-style:italic;font-family:var(--vscode-font-family,sans-serif);font-size:12px}
+.r.chg{background:var(--chg)}.r.new{background:var(--new)}.r.rem{background:var(--rem)}.r.rem .ref{text-decoration:line-through;opacity:.8}
+.tag{font:10px var(--vscode-font-family,sans-serif);border-radius:3px;padding:0 5px;text-transform:uppercase}
+.tag.chg{background:#7a5c00;color:#ffe08a}.tag.new{background:#1e6b34;color:#c8ffd6}.tag.rem{background:#8b2c2c;color:#ffd0d0}
+.was{color:var(--dim);text-decoration:line-through;font-size:11.5px}
+.piece{background:var(--btn2-bg);border-radius:3px;padding:0 5px;margin-right:3px;color:var(--str);display:inline-block}
+.sub{color:var(--dim)}
+.jt{cursor:pointer;color:var(--dim);user-select:none;padding-right:4px}
+pre.json{margin:2px 0 4px;padding:6px 8px;background:var(--head);border-radius:3px;color:var(--str);white-space:pre-wrap;word-break:break-word;flex-basis:100%;font:inherit}
+.msg{padding:7px 34px;color:var(--dim);font-size:12.5px}
+.msg b{color:var(--warn);font-weight:600}
+.msg.warn{color:var(--warn)}.msg.bad{color:var(--error)}
+.more{padding:6px 34px}
+.foot{padding:5px 12px;color:var(--dim);font-size:12px;display:flex;gap:14px;flex-wrap:wrap;border-top:1px solid var(--bd);flex:none}
+.empty{padding:26px 34px;color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="srv" id="srv"></div>
+<div id="pane" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+<script nonce="{{NONCE}}">
+const vscode = acquireVsCodeApi();
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ---- pattern syntax: one source, src/patternSyntax.ts, copied in here by scripts/embed-media.js ---- */
+const PS = (function () {
+{{PATTERN_JS}}
+
+return { parsePattern, describePattern, splitNamespace, ordinal, NS_RE };
+})();
+const { parsePattern, describePattern, splitNamespace, NS_RE } = PS;
+
+/* ---- state ---- */
+let S = { conns: [], active: null, opts: { pieces: false, delim: '*', cdelim: '', compare: true } };
+const comparing = () => S.opts.compare !== false;
+const snaps = new Map();        // "cid:wid" -> snapshot of the last result
+const drafts = {};              // cid -> { ns, text, err }
+const expanded = new Set();     // json rows that are opened
+let ready = false;
+let wantFocus = null;           // cid whose global field should get the cursor as soon as it can take it
+let helpOpen = false;
+
+const subTxt = s => s.t === 'n' ? s.v : '"' + s.v.replace(/"/g, '""') + '"';
+const refTxt = (name, subs) => '^' + name + (subs.length ? '(' + subs.map(subTxt).join(',') + ')' : '');
+const keyOf = subs => subs.map(s => s.t + s.v).join('\u0001');
+function cmpSubs(a, b) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i], y = b[i];
+    if (x.t === y.t && x.v === y.v) continue;
+    if (x.t === 'n' && y.t === 's') return -1;
+    if (x.t === 's' && y.t === 'n') return 1;
+    if (x.t === 'n') return Number(x.v) - Number(y.v);
+    return x.v < y.v ? -1 : 1;
+  }
+  return a.length - b.length;
+}
+
+function applyResult(cid, wid, res, time) {
+  const k = cid + ':' + wid, old = snaps.get(k);
+  const cur = new Map(); res.rows.forEach(r => cur.set(keyOf(r.subs), r));
+  const rows = [];
+  const comparable = old && !old.error && !res.error;
+  res.rows.forEach(r => {
+    let fl = null, was = null; const kk = keyOf(r.subs);
+    if (comparable) {
+      if (old.exists && res.exists) {
+        if (!old.map.has(kk)) fl = 'new';
+        else if (old.map.get(kk).value !== r.value) { fl = 'chg'; was = old.map.get(kk).value; }
+      } else if (!old.exists && res.exists) fl = 'new';
+    }
+    rows.push({ r, fl, was });
+  });
+  if (comparable && old.exists && res.exists) {
+    old.map.forEach((r, kk) => { if (!cur.has(kk)) rows.push({ r, fl: 'rem', was: null }); });
+    rows.sort((a, b) => cmpSubs(a.r.subs, b.r.subs));
+  }
+  snaps.set(k, { exists: res.exists, truncated: res.truncated, scanLimit: !!res.scanLimit, error: res.error, map: cur, rows, oldCount: old && old.exists ? old.map.size : 0, time });
+}
+
+/* ---- rendering ---- */
+function delimNow() { return S.opts.delim === 'other' ? S.opts.cdelim : S.opts.delim; }
+function tryJson(v) {
+  if (v.length < 60 || !/^\s*[\[{]/.test(v)) return null;
+  try { const o = JSON.parse(v); return typeof o === 'object' && o ? o : null; } catch { return null; }
+}
+function valHtml(v, cut, rowKey) {
+  const d = delimNow();
+  const mark = cut ? '<span class="sub" title="Value cut at 4000 characters"> …</span>' : '';
+  const j = tryJson(v);
+  if (j) {
+    const open = expanded.has(rowKey);
+    return '<span class="jt" data-jk="' + esc(rowKey) + '" title="JSON — click to ' + (open ? 'collapse' : 'expand') + '">' + (open ? '▾' : '▸') + '</span>' +
+      '<span class="v" dir="auto">' + (open ? '' : '"' + esc(v.slice(0, 80)) + '…"') + '</span>' +
+      (open ? '<pre class="json" dir="auto">' + esc(JSON.stringify(j, null, 2)) + '</pre>' : '') + mark;
+  }
+  if (S.opts.pieces && d && v.includes(d))
+    return v.split(d).map(x => '<span class="piece" dir="auto">' + esc(x) + '</span>').join('<span class="sub">' + esc(d) + '</span>') + mark;
+  return '<span class="v" dir="auto">"' + esc(v) + '"</span>' + mark;
+}
+const SCAN_CAP = '200,000';
+const HELP_HTML = '<div class="pop" id="helppop"><h4>Filter syntax — one entry per subscript, separated by commas</h4><table>'
+  + '<tr><td>(empty)</td><td>any value</td></tr>'
+  + '<tr><td><code>"abc"</code> <code>5</code></td><td>exactly that value (text needs both quotes)</td></tr>'
+  + '<tr><td><code>2:5</code> <code>:5</code> <code>2:</code></td><td>number from … to … (both ends included)</td></tr>'
+  + '<tr><td><code>&gt;2</code> <code>&gt;=2</code> <code>&lt;5</code> <code>&lt;=5</code></td><td>number comparison</td></tr>'
+  + '<tr><td><code>["out"</code> <code>\'["out"</code></td><td>contains · does not contain</td></tr>'
+  + '<tr><td><code>"ab"*</code></td><td>starts with</td></tr>'
+  + '<tr><td><code>]"abc"</code> <code>\']"abc"</code></td><td>sorts after · does not sort after</td></tr>'
+  + '<tr><td><code>\'="x"</code> <code>\'=5</code></td><td>is not</td></tr>'
+  + '<tr><td><code>?3N</code> <code>\'?1A.AN</code></td><td>ObjectScript pattern match · no match</td></tr>'
+  + '<tr><td><code>{"abc","bbb",7,2:5}</code></td><td>any one of the listed values, ranges or prefixes</td></tr>'
+  + '<tr><td><code>)</code> at the end</td><td>exactly that level; without it: that level and everything below</td></tr>'
+  + '<tr><td>trailing comma</td><td>everything below, not the node itself</td></tr>'
+  + '<tr><td><code>^["ACC"]g(…)</code></td><td>another namespace — selects it in the dropdown</td></tr>'
+  + '</table><div style="margin-top:4px">e.g. <code>^mtempTest(2:5,,["out"</code> · <code>^mtempTest({"abc","bbb"},)</code></div></div>';
+const PLUG = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor"><path d="M5.5 1v3.5M10.5 1v3.5" stroke-width="1.6" stroke-linecap="round" fill="none"/><rect x="3.5" y="4.5" width="9" height="4.5" rx="1.5" stroke="none"/><path d="M8 9v2.5a2 2 0 0 0 2 2h3" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
+
+function activeConn() { return S.conns.find(c => c.id === S.active) || null; }
+
+function renderTabs() {
+  const el = $('srv'); let h = '';
+  S.conns.forEach(c => {
+    h += '<div class="st' + (c.id === S.active ? ' on' : '') + '" data-cid="' + c.id + '"><span class="dot ' + (c.status === 'connected' ? 'c' : c.status === 'connecting' ? 'p' : '') + '"></span><span>' + esc(c.label) + '</span><span class="x" data-close="' + c.id + '" title="Close this server tab (disconnects)">✕</span></div>';
+  });
+  h += '<div class="plus" id="plus">+ Connect to server</div>';
+  el.innerHTML = h;
+  el.querySelectorAll('.st').forEach(t => t.onclick = () => vscode.postMessage({ type: 'select', cid: +t.dataset.cid }));
+  el.querySelectorAll('[data-close]').forEach(x => x.onclick = e => { e.stopPropagation(); vscode.postMessage({ type: 'closeConn', cid: +x.dataset.close }); });
+  $('plus').onclick = () => vscode.postMessage({ type: 'connect' });
+}
+
+function resultsHtml(c, w, snap) {
+  const pr = parsePattern(w.pat);
+  if (!w.on) return '<div class="msg">This watch is switched off.</div>';
+  if (!pr.ok) return '<div class="msg bad">' + esc(pr.error) + '</div>';
+  const p = pr.pattern;
+  if (!snap) return '<div class="msg">Not loaded yet — press <b>⟳</b> or switch <b>Auto-refresh</b> on.</div>';
+  if (snap.error) return '<div class="msg bad">' + esc(snap.error) + '</div>';
+  if (!snap.exists) return '<div class="msg warn"><b>^' + esc(p.name) + '</b> doesn\'t exist in <b>' + esc(w.ns) + '</b> right now' + (comparing() && snap.oldCount ? ' (it had ' + snap.oldCount + ' matching nodes at the last refresh)' : '') + ' — still watching; it will show up when it\'s set.</div>';
+  const cmp = comparing();
+  const shown = snap.rows.filter(x => cmp || x.fl !== 'rem');     // with compare off, removed nodes are simply gone
+  if (!shown.length) return snap.scanLimit
+    ? '<div class="msg warn">No match in the first ' + SCAN_CAP + ' subscripts that were scanned — the scan stopped there. Narrow the pattern (a range, prefix or exact value on an earlier subscript is much cheaper).</div>'
+    : '<div class="msg">^' + esc(p.name) + ' exists, but no nodes match this pattern right now.</div>';
+  let h = '<div class="res">';
+  shown.forEach(({ r, fl, was }) => {
+    if (!cmp) { fl = null; was = null; }
+    const rk = w.id + '|' + keyOf(r.subs);
+    h += '<div class="r' + (fl ? ' ' + fl : '') + '"><span class="ref" dir="auto">' + esc(refTxt(p.name, r.subs)) + '</span>';
+    h += r.value === null ? '<span class="grp">has children</span>' : '<span class="eq">=</span>' + valHtml(r.value, r.valueCut, rk);
+    if (fl) h += '<span class="tag ' + fl + '">' + ({ new: 'new', chg: 'changed', rem: 'removed' })[fl] + '</span>' + (was != null ? '<span class="was">"' + esc(was) + '"</span>' : '');
+    h += '</div>';
+  });
+  h += '</div>';
+  if (snap.scanLimit) h += '<div class="more msg warn">Stopped after scanning ' + SCAN_CAP + ' subscripts — the rows above are only part of the matches. Narrow the pattern (a range, prefix or exact value on an earlier subscript is much cheaper).</div>';
+  if (snap.truncated) h += '<div class="more msg warn">Showing the first ' + w.limit + ' nodes. <button class="sec" data-more="' + w.id + '">Show more</button></div>';
+  return h;
+}
+
+function renderPane() {
+  const P = $('pane'), c = activeConn();
+  if (!c) {
+    P.innerHTML = '<div class="empty"><b>No server connected.</b><br>Click <b>+ Connect to server</b> above, pick a server, and Global Watch opens a background connection to it.<br><span class="dim">Each server gets its own tab; closing a tab disconnects it. Nothing is read until you press ⟳ or switch Auto-refresh on.</span></div>';
+    return;
+  }
+  const live = c.status === 'connected', can = live && c.watches.length > 0;
+  const dr = drafts[c.id] || (drafts[c.id] = { ns: '', text: '', err: '' });
+  let h = '<div class="bar">'
+    + '<label class="sw' + (c.auto ? ' on' : '') + (can ? '' : ' dis') + '" id="sw" title="' + (can ? 'Re-read the watches on a timer' : 'Add a watch first') + '"><i></i><span>Auto-refresh</span></label>'
+    + '<span>every <input type="number" id="secs" value="' + c.secs + '" min="1" max="3600"> sec</span>'
+    + '<span class="cd dim" id="cd"></span>'
+    + '<button class="ico' + (c.refreshing ? ' spin' : '') + '" id="now" title="' + (can ? 'Refresh now' : live ? 'Add a watch to enable refresh' : 'Not connected') + '" ' + (can && !c.refreshing ? '' : 'disabled') + '><span>⟳</span></button>'
+    + '<button class="ico sec" id="disc" title="' + (live || c.status === 'connecting' ? 'Disconnect from ' + esc(c.label) : 'Reconnect to ' + esc(c.label)) + '">' + PLUG + '</button>'
+    + '<span class="sp"></span>'
+    + '<label class="sw' + (comparing() ? ' on' : '') + '" id="swCmp" title="Mark nodes that are new, changed or removed since the previous refresh. Off = just show the current data."><i></i><span>Highlight changes</span></label>'
+    + '<label class="sw' + (S.opts.pieces ? ' on' : '') + '" id="swPieces"><i></i><span>Split values by</span></label>'
+    + '<select id="delim">' + ['*', '^', '|', '~', 'other'].map(d => '<option value="' + d + '"' + (S.opts.delim === d ? ' selected' : '') + '>' + (d === 'other' ? 'Other:' : d) + '</option>').join('') + '</select>'
+    + '<input type="text" id="cdelim" placeholder="delim" style="width:56px" value="' + esc(S.opts.cdelim) + '"' + (S.opts.delim === 'other' ? '' : ' hidden') + '>'
+    + '</div>';
+  if (c.status === 'connecting') h += '<div class="banner">Connecting to ' + esc(c.label) + ' (' + esc(c.host) + ')…</div>';
+  if (c.status === 'disconnected') h += '<div class="banner"><span>' + (c.err ? esc(c.err) + ' — ' : '') + 'Disconnected from ' + esc(c.label) + '. Your watches are kept.</span><button id="rec">Reconnect</button></div>';
+  const nsList = c.nsList && c.nsList.length ? c.nsList : (c.defNs ? [c.defNs] : []);
+  // A namespace that came from the editor or from a pasted ^["NS"]g stays selected even while the list is still loading
+  const hit = dr.ns ? nsList.find(n => n.toUpperCase() === dr.ns.toUpperCase()) : undefined;
+  const pick = hit || (dr.ns ? dr.ns : (nsList.includes(c.defNs) ? c.defNs : nsList[0]));
+  const nsOpts = nsList.slice(); if (pick && !nsOpts.includes(pick)) nsOpts.push(pick);
+  h += '<div class="add"><div class="row"><select id="ns" ' + (live && nsList.length ? '' : 'disabled') + ' title="Namespace of this global">'
+    + (nsOpts.length ? nsOpts.map(n => '<option value="' + esc(n) + '"' + (n === pick ? ' selected' : '') + '>' + esc(n) + (nsList.includes(n) || !live || nsList.length < 2 ? '' : ' (not listed)') + '</option>').join('') : '<option>' + (live ? 'loading…' : '—') + '</option>')
+    + '</select><input type="text" id="pat" placeholder=\'^global  or  ^global(2:5,,["out"  — Enter to add\' value="' + esc(dr.text) + '" ' + (live ? '' : 'disabled') + ' spellcheck="false"><button id="addb" ' + (live ? '' : 'disabled') + '>Add watch</button><button class="sec q" id="helpb" title="Filter syntax — what you can write in a pattern">?</button></div>'
+    + '<div class="err" id="err"' + (dr.err ? '' : ' hidden') + '>' + esc(dr.err) + '</div>'
+    + '<div class="live" id="live"></div>'
+    + (helpOpen ? HELP_HTML : '') + '</div>';
+  h += '<div class="scroll" id="scroll">';
+  if (!c.watches.length) h += '<div class="empty">No watches on ' + esc(c.label) + ' yet. Choose a namespace, type a global or pattern, and press Add.</div>';
+  c.watches.forEach(w => {
+    const pr = parsePattern(w.pat), snap = snaps.get(c.id + ':' + w.id);
+    const hot = snap && !snap.error && comparing() ? snap.rows.filter(r => r.fl).length : 0;
+    const cnt = !snap ? '–' : snap.error ? '!' : !snap.exists ? 'n/a' : snap.rows.filter(r => r.fl !== 'rem').length + (snap.truncated || snap.scanLimit ? '+' : '');
+    h += '<div class="watch" data-wid="' + w.id + '"><div class="wh"><span class="car">' + (w.open ? '▾' : '▸') + '</span><input type="checkbox" ' + (w.on ? 'checked' : '') + ' title="Enable / disable"><span class="ns">' + esc(w.ns) + '</span><code>' + esc(w.pat) + '</code><span class="mean">' + esc(pr.ok ? describePattern(pr.pattern) : pr.error) + '</span><span class="badge' + (snap && snap.error ? ' bad' : hot ? ' hot' : !snap || !snap.exists ? ' na' : '') + '">' + cnt + (hot ? ' · ' + hot + '↑' : '') + '</span><span class="x2" title="Remove">✕</span></div>'
+      + (w.open ? resultsHtml(c, w, snap) : '') + '</div>';
+  });
+  h += '</div>';
+  let nodes = 0, active = 0;
+  c.watches.forEach(w => { if (w.on) { active++; const s = snaps.get(c.id + ':' + w.id); if (s && s.exists && !s.error) nodes += s.rows.filter(r => r.fl !== 'rem').length; } });
+  h += '<div class="foot"><span>' + esc(c.label) + ' · ' + esc(c.status) + (c.defNs ? ' · default namespace ' + esc(c.defNs) : '') + '</span><span>' + nodes + ' node(s) across ' + active + ' active watch(es)</span><span>' + (c.lastRefresh ? 'last refreshed ' + esc(c.lastRefresh) : 'never refreshed') + '</span><span>Node limit per watch: 500 at a time (Show more appears when it is reached)</span></div>';
+  P.innerHTML = h;
+
+  // wiring
+  const post = m => vscode.postMessage(Object.assign({ cid: c.id }, m));
+  $('swCmp').onclick = () => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { compare: !comparing() }) });
+  $('swPieces').onclick = () => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { pieces: !S.opts.pieces }) });
+  $('delim').onchange = e => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { delim: e.target.value }) });
+  $('cdelim').oninput = e => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { cdelim: e.target.value }) });
+  $('secs').onchange = e => post({ type: 'setSecs', secs: +e.target.value });
+  $('sw').onclick = () => { if (can) post({ type: 'setAuto', auto: !c.auto }); };
+  $('now').onclick = () => post({ type: 'refresh' });
+  $('disc').onclick = () => post({ type: live || c.status === 'connecting' ? 'disconnect' : 'reconnect' });
+  if ($('rec')) $('rec').onclick = () => post({ type: 'reconnect' });
+  $('ns').onchange = e => { dr.ns = e.target.value; updateLive(dr); };
+  $('helpb').onclick = e => { e.stopPropagation(); helpOpen = !helpOpen; render(); };
+  updateLive(dr);
+  $('pat').oninput = e => {
+    const el = e.target;
+    dr.text = el.value; if (dr.err) { dr.err = ''; $('err').hidden = true; }
+    // ^["ACC"]g pasted or typed: move the namespace into the dropdown and keep just ^g
+    const sp = splitNamespace(el.value);
+    if (sp.namespace !== undefined && NS_RE.test(sp.namespace)) {
+      const pos = Math.max(1, (el.selectionStart == null ? sp.text.length : el.selectionStart) - (el.value.trim().length - sp.text.length));
+      dr.ns = sp.namespace; dr.text = sp.text;
+      render();
+      const f = $('pat'); f.value = sp.text; f.focus(); try { f.setSelectionRange(pos, pos); } catch (_) { }
+      return;
+    }
+    updateLive(dr);
+  };
+  const add = () => {
+    const text = $('pat').value.trim(); if (!text) return;
+    const r = parsePattern(text);
+    if (!r.ok) { dr.err = r.error; $('err').textContent = r.error; $('err').hidden = false; return; }
+    let ns = $('ns').value, pat = text;
+    if (r.pattern.namespace !== undefined) {            // an explicit ^["ACC"] wins over the dropdown
+      ns = r.pattern.namespace; pat = splitNamespace(text).text;
+      const known = nsList.find(n => n.toUpperCase() === ns.toUpperCase()); if (known) ns = known;
+    }
+    dr.ns = ns; dr.text = ''; dr.err = '';
+    post({ type: 'addWatch', ns, pat });
+  };
+  $('addb').onclick = add; $('pat').onkeydown = e => { if (e.key === 'Enter') add(); };
+  P.querySelectorAll('.watch').forEach(el => {
+    const wid = +el.dataset.wid;
+    el.querySelector('.car').onclick = () => post({ type: 'setWatch', wid, open: !c.watches.find(w => w.id === wid).open });
+    el.querySelector('.wh input').onchange = e => post({ type: 'setWatch', wid, on: e.target.checked });
+    el.querySelector('.x2').onclick = () => post({ type: 'removeWatch', wid });
+  });
+  P.querySelectorAll('[data-more]').forEach(b => b.onclick = () => post({ type: 'more', wid: +b.dataset.more }));
+  P.querySelectorAll('[data-jk]').forEach(b => b.onclick = () => { const k = b.dataset.jk; expanded.has(k) ? expanded.delete(k) : expanded.add(k); render(); });
+  tickCountdown();
+}
+
+/** The grey line under the global field: the pattern in words (or what is wrong with it). */
+function updateLive(dr) {
+  const el = $('live'); if (!el) return;
+  const t = ($('pat') ? $('pat').value : dr.text).trim();
+  if (!t) { el.textContent = ''; el.className = 'live'; return; }
+  const r = parsePattern(t);
+  if (!r.ok) { el.textContent = r.error; el.className = 'live bad'; return; }
+  const ns = r.pattern.namespace;
+  el.textContent = describePattern(r.pattern) + (ns !== undefined ? ' — in namespace ' + ns : '');
+  el.className = 'live';
+}
+
+function tickCountdown() {
+  const c = activeConn(), el = $('cd'); if (!c || !el) return;
+  if (c.refreshing) el.textContent = 'refreshing…';
+  else if (!c.auto) el.textContent = 'off';
+  else if (c.nextAt) el.textContent = 'next in ' + Math.max(0, Math.ceil((c.nextAt - Date.now()) / 1000)) + 's';
+  else el.textContent = 'waiting';
+}
+setInterval(tickCountdown, 500);
+// the ? popover closes on a click anywhere else or on Escape
+document.addEventListener('click', e => { if (helpOpen && !(e.target.closest && e.target.closest('#helppop'))) { helpOpen = false; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && helpOpen) { helpOpen = false; render(); } });
+
+function render() {
+  const a = document.activeElement, id = a && a.id, s = a && a.selectionStart, e = a && a.selectionEnd;
+  const sc = $('scroll') ? $('scroll').scrollTop : 0;
+  renderTabs(); renderPane();
+  if ($('scroll')) $('scroll').scrollTop = sc;
+  if (id && $(id) && !$(id).disabled) { $(id).focus(); try { if (s != null) $(id).setSelectionRange(s, e); } catch (_) { } }
+  const c = activeConn();
+  if (wantFocus !== null) {
+    if (!c || c.id !== wantFocus || c.status === 'disconnected') wantFocus = null;
+    else if ($('pat') && !$('pat').disabled) {
+      const f = $('pat'); f.focus(); try { f.setSelectionRange(f.value.length, f.value.length); } catch (_) { }
+      wantFocus = null;
+    }
+  }
+}
+
+window.addEventListener('message', ev => {
+  const m = ev.data;
+  if (m.type === 'state') {
+    S = m.state;
+    const live = new Set();
+    S.conns.forEach(c => c.watches.forEach(w => live.add(c.id + ':' + w.id)));
+    [...snaps.keys()].forEach(k => { if (!live.has(k)) snaps.delete(k); });
+    Object.keys(drafts).forEach(k => { if (!S.conns.some(c => c.id === +k)) delete drafts[k]; });
+    render();
+  } else if (m.type === 'result') {
+    applyResult(m.cid, m.wid, m.result, m.time); render();
+  } else if (m.type === 'prefill') {
+    // "Send to Global Watch" from the editor: fill the namespace and the global field, add nothing
+    const dr = drafts[m.cid] || (drafts[m.cid] = { ns: '', text: '', err: '' });
+    dr.ns = String(m.ns || ''); dr.text = String(m.text || ''); dr.err = '';
+    wantFocus = m.cid; render();
+  } else if (m.type === 'addError') {
+    const dr = drafts[m.cid] || (drafts[m.cid] = { ns: '', text: '', err: '' }); dr.text = m.text || dr.text; dr.err = m.error; render();
+  }
+});
+vscode.postMessage({ type: 'ready' });
+</script>
+</body>
+</html>

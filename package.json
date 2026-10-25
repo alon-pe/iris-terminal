@@ -3,7 +3,7 @@
   "displayName": "IRIS Terminal Bridge",
   "description": "Auto-SSL Terminal Bridge for InterSystems",
   "publisher": "alonpe",
-  "version": "0.2.6",
+  "version": "0.3.1",
   "icon": "image/icon.png",
   "engines": {
     "vscode": "^1.95.0"
@@ -31,6 +31,10 @@
       {
         "command": "iris-terminal.reconnect",
         "title": "IRIS: Reconnect Terminal"
+      },
+      {
+        "command": "iris-terminal.disconnect",
+        "title": "IRIS: Disconnect Terminal"
       },
       {
         "command": "iris-terminal.clearStoredPassword",
@@ -241,6 +245,11 @@
           "command": "iris-terminal.reconnect",
           "when": "terminalHasBeenCreated",
           "group": "1_modification"
+        },
+        {
+          "command": "iris-terminal.disconnect",
+          "when": "terminalHasBeenCreated",
+          "group": "1_modification"
         }
       ],
       "editor/context": [
@@ -393,6 +402,19 @@
           "type": "boolean",
           "default": true,
           "description": "VS Code gives no Ctrl+Click links on a terminal line longer than 2,000 characters. With this on, a long line that holds a global or variable with its value is cut into pieces exactly where the terminal wraps it (it looks the same), so Ctrl+Click works anywhere on it and opens the whole line. Copying such a line out of the terminal then has a line break every ~1,900 characters; the viewer's Copy has the exact value."
+        },
+        "iris-terminal.dataInspector.openIn": {
+          "type": "string",
+          "enum": [
+            "beside",
+            "floating"
+          ],
+          "default": "beside",
+          "enumDescriptions": [
+            "Next to the editor (column 2).",
+            "In its own floating window."
+          ],
+          "description": "Where the Data Inspector opens the first time. After that it stays wherever it is: a column you moved it to, or its floating window."
         }
       }
     },

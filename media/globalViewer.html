@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP}} 'unsafe-inline'; script-src 'nonce-{{NONCE}}';">
+<title>Data Inspector</title>
+<style>
+:root {
+    --gv-bg: var(--vscode-editor-background);
+    --gv-fg: var(--vscode-editor-foreground);
+    --gv-side: var(--vscode-sideBar-background, var(--vscode-editor-background));
+    --gv-border: var(--vscode-panel-border, #80808040);
+    --gv-hover: var(--vscode-list-hoverBackground);
+    --gv-sel-bg: var(--vscode-list-activeSelectionBackground, #04395e);
+    --gv-sel-fg: var(--vscode-list-activeSelectionForeground, var(--vscode-editor-foreground));
+    --gv-dim: var(--vscode-descriptionForeground, #9d9d9d);
+    --gv-link: var(--vscode-textLink-foreground, #3794ff);
+    --gv-tool: var(--vscode-toolbar-hoverBackground, #5a5d5e50);
+    --gv-err: var(--vscode-errorForeground, #f48771);
+    --gv-accent: var(--vscode-focusBorder, #007acc);
+    --gv-empty: var(--vscode-disabledForeground, #6e6e6e);
+    --gv-good: var(--vscode-charts-green, #4ec9b0);
+    --gv-diff-bg: var(--vscode-editor-findMatchHighlightBackground, #ea5c0055);
+    --gv-diff-bd: var(--vscode-editorWarning-foreground, #cca700);
+    --gv-pin: var(--vscode-editorWarning-foreground, #cca700);
+    --gv-ui: var(--vscode-font-family, "Segoe UI", system-ui, sans-serif);
+    --gv-data: var(--vscode-editor-font-family, Consolas, monospace);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+    margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--gv-bg); color: var(--gv-fg);
+    font-family: var(--gv-ui); font-size: var(--vscode-font-size, 13px);
+}
+button, select, input { font: inherit; }
+svg { display: block; }
+
+/* ---- top toolbar ---- */
+.toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 14px; border-bottom: 1px solid var(--gv-border); flex: none;
+}
+.toolbar h3 { margin: 0; font-size: 14px; }
+.input {
+    background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border, transparent); border-radius: 3px; padding: 4px 8px; font-size: 12px;
+}
+.input:focus, .sel:focus, .dl:focus { outline: 1px solid var(--gv-accent); outline-offset: -1px; }
+#searchBox { min-width: 200px; }
+.tools { display: flex; gap: 2px; align-items: center; }
+.ib {
+    background: transparent; border: none; color: var(--vscode-foreground); cursor: pointer;
+    padding: 4px 5px; border-radius: 3px; display: flex; align-items: center; justify-content: center;
+}
+.ib:hover { background: var(--gv-tool); }
+.sep { width: 1px; height: 16px; background: var(--gv-border); margin: 0 6px; }
+
+/* ---- layout ---- */
+.main { flex: 1; min-height: 0; display: flex; }
+.side {
+    width: 310px; min-width: 200px; max-width: 70%; flex: none; display: flex; flex-direction: column;
+    border-right: 1px solid var(--gv-border); background: var(--gv-side); resize: horizontal; overflow: hidden;
+}
+.side-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--gv-border); flex: none; }
+.vseg { display: flex; border: 1px solid var(--gv-border); border-radius: 4px; overflow: hidden; }
+.vseg button {
+    background: transparent; color: var(--vscode-foreground); border: none; cursor: pointer;
+    padding: 3px 10px; font-size: 12px; display: flex; gap: 6px; align-items: center;
+}
+.vseg button.on { background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); }
+.vseg button.on .cnt { color: inherit; opacity: .85; }
+.side-head .sp { flex: 1; }
+.side-body { flex: 1; overflow: auto; padding-bottom: 10px; }
+.detail { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---- tree ---- */
+.tn-srv {
+    display: flex; align-items: center; gap: 4px; padding: 7px 8px 3px 8px; font-size: 10.5px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--gv-link); font-weight: 600; cursor: pointer; user-select: none;
+}
+.tn-srv .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.tn-row {
+    display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 0; cursor: pointer; white-space: nowrap;
+    font-size: 12.5px; border-left: 3px solid transparent;
+}
+.tn-row:hover { background: var(--gv-hover); }
+.tn-row.sel { background: var(--gv-sel-bg); color: var(--gv-sel-fg); border-left-color: var(--gv-accent); }
+.tn-row .car { width: 14px; text-align: center; font-size: 9px; color: var(--gv-dim); flex: none; }
+.tn-row .nm { overflow: hidden; text-overflow: ellipsis; font-family: var(--gv-data); flex: 1; min-width: 0; }
+.tn-row.cap .nm { font-family: var(--gv-ui); font-style: italic; }
+.tn-row.br .car { color: var(--gv-dim); }
+.tn-row.br .nm { font-size: 12px; }
+.tn-root { font-weight: 600; }
+.cnt { font-size: 10.5px; color: var(--gv-dim); }
+.sel .cnt { color: inherit; opacity: .8; }
+.act {
+    display: none; background: transparent; border: none; cursor: pointer; color: var(--gv-dim);
+    padding: 0 3px; line-height: 1; border-radius: 3px; align-items: center;
+}
+.act:hover { color: var(--vscode-foreground); background: var(--gv-tool); }
+.act.rm:hover { color: var(--gv-err); }
+.tn-row:hover .act { display: inline-flex; }
+.act.on { display: inline-flex; color: var(--gv-pin); }
+
+.side-empty { padding: 16px 14px; color: var(--gv-dim); font-size: 12px; line-height: 1.5; }
+
+/* ---- detail pane ---- */
+.pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.md-head { padding: 12px 16px 8px; border-bottom: 1px solid var(--gv-border); display: flex; gap: 10px; align-items: flex-start; flex: none; }
+.md-head .tt { flex: 1; min-width: 0; }
+.md-head .g { font-family: var(--gv-data); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.md-head .s { color: var(--gv-link); font-size: 12px; margin-top: 3px; overflow-wrap: anywhere; }
+.md-head .t { color: var(--gv-dim); font-size: 11px; margin-top: 2px; }
+.md-ctl { display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--gv-border); background: var(--gv-side); flex-wrap: wrap; flex: none; }
+.md-ctl .grow { flex: 1 1 150px; min-width: 110px; }
+.md-ctl label { display: flex; gap: 5px; align-items: center; font-size: 12px; white-space: nowrap; cursor: pointer; user-select: none; }
+.stats { margin-left: auto; color: var(--gv-dim); font-size: 11px; font-family: var(--gv-data); white-space: nowrap; }
+.sel, .dl {
+    background: var(--vscode-input-background); color: var(--vscode-input-foreground);
+    border: 1px solid var(--vscode-input-border, transparent); border-radius: 3px; font-size: 11px; padding: 2px 4px;
+}
+.dl { width: 46px; }
+.chip-btn {
+    background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+    border: 1px solid #80808066; border-radius: 3px; padding: 2px 9px; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.chip-btn.on { background: #007acc; color: #fff; border-color: transparent; }
+.ghost { background: transparent; color: var(--vscode-foreground); border: 1px solid var(--gv-border); border-radius: 3px; padding: 2px 9px; font-size: 11px; cursor: pointer; white-space: nowrap; display: flex; gap: 5px; align-items: center; }
+.ghost:hover { background: var(--gv-tool); }
+.ghost.on { border-color: var(--gv-pin); color: var(--gv-pin); }
+.rawbar { margin: 10px 16px 0; border: 1px solid var(--gv-border); border-radius: 4px; background: var(--gv-side); display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; flex: none; max-height: 130px; overflow: auto; }
+.rawbar .lbl { color: var(--gv-dim); font-size: 11px; padding-top: 2px; }
+.rawbar .body { flex: 1; font-family: var(--gv-data); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; min-width: 0; }
+.rawbar .dsep { color: var(--gv-accent); font-weight: 700; }
+.copy { opacity: .6; font-size: 11px; padding: 2px 7px; border: 1px solid #80808044; border-radius: 3px; background: transparent; color: var(--vscode-foreground); cursor: pointer; }
+.copy:hover { opacity: 1; }
+.copy.done { opacity: 1; color: var(--gv-good); }
+.pieces { flex: 1; min-height: 0; overflow: auto; padding: 10px 16px 16px; }
+table.pt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.pt td, table.pt th { border-bottom: 1px solid var(--gv-border); padding: 6px 8px; vertical-align: top; text-align: left; }
+table.pt th { color: var(--gv-dim); font-weight: 600; font-size: 11.5px; position: sticky; top: 0; background: var(--gv-bg); }
+table.pt td.n { width: 34px; text-align: right; color: var(--gv-dim); font-family: var(--gv-data); opacity: .75; }
+table.pt td.c { width: 62px; text-align: right; }
+table.pt tr:hover td { background: var(--gv-hover); }
+table.pt td.v { font-family: var(--gv-data); overflow-wrap: anywhere; white-space: pre-wrap; }
+table.pt td.diff { background: var(--gv-diff-bg); box-shadow: inset 0 0 0 1px var(--gv-diff-bd); }
+.empty { color: var(--gv-empty); font-style: italic; font-family: var(--gv-ui); }
+.nothing { padding: 30px; color: var(--gv-dim); line-height: 1.5; }
+.cmp-heads { display: flex; gap: 10px; padding: 10px 16px 0; flex: none; }
+.cmp-heads > div { flex: 1; min-width: 0; border: 1px solid var(--gv-border); border-radius: 4px; padding: 6px 10px; background: var(--gv-side); }
+.cmp-heads .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--gv-dim); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cmp-heads .k .sp { flex: 1; }
+.cmp-heads .g { font-family: var(--gv-data); font-weight: 700; overflow-wrap: anywhere; font-size: 12.5px; margin-top: 2px; }
+.cmp-heads .pinned { border-color: var(--gv-pin); }
+.cmp-heads .k label { text-transform: none; letter-spacing: 0; display: flex; gap: 4px; align-items: center; }
+
+/* ---- value tree (JSON values, zw captures) ---- */
+.kind { font-size: 10.5px; padding: 1px 7px; border-radius: 9px; border: 1px solid var(--gv-border); color: var(--gv-dim); margin-left: 8px; font-family: var(--gv-ui); font-weight: 400; vertical-align: 2px; white-space: nowrap; }
+.vt { flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 16px; font-family: var(--gv-data); font-size: 12.5px; }
+.vt-row { display: flex; align-items: flex-start; gap: 4px; padding: 2px 6px 2px 0; border-radius: 3px; cursor: default; line-height: 1.45; }
+.vt-row:hover { background: var(--gv-hover); }
+.vt-row.sel { background: var(--gv-sel-bg); color: var(--gv-sel-fg); }
+.vt-row .car { width: 14px; flex: none; text-align: center; font-size: 9px; color: var(--gv-dim); cursor: pointer; user-select: none; padding-top: 3px; }
+.vt-row .key { flex: none; max-width: 45%; overflow-wrap: anywhere; color: var(--vscode-symbolIcon-propertyForeground, var(--gv-link)); }
+.vt-row .key.sub { color: var(--vscode-symbolIcon-numberForeground, var(--gv-dim)); }
+.vt-row .key.sec { color: var(--gv-dim); font-family: var(--gv-ui); font-style: italic; }
+.vt-row .colon { color: var(--gv-dim); flex: none; }
+.vt-row .val { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.vt-row .val.str { color: var(--vscode-debugTokenExpression-string, #ce9178); }
+.vt-row .val.num { color: var(--vscode-debugTokenExpression-number, #b5cea8); }
+.vt-row .val.bool, .vt-row .val.null { color: var(--vscode-debugTokenExpression-boolean, #569cd6); }
+.vt-row .val.raw { color: var(--gv-fg); }
+.vt-row .meta { color: var(--gv-dim); font-size: 11px; flex: none; }
+.vt-row .more {
+    visibility: hidden; flex: none; background: transparent; color: var(--vscode-foreground); cursor: pointer;
+    border: 1px solid #80808044; border-radius: 3px; padding: 0 6px; font-size: 12px; line-height: 16px; font-family: var(--gv-ui);
+}
+.vt-row:hover .more, .vt-row.sel .more, .vt-row .more.open { visibility: visible; }
+.vt-row .more:hover, .vt-row .more.open { background: var(--gv-tool); }
+.vt-row .more:focus-visible { visibility: visible; outline: 1px solid var(--gv-accent); }
+
+/* ---- row menu (... button / right-click) ---- */
+.ctx {
+    position: fixed; z-index: 50; min-width: 200px; max-width: 360px; padding: 4px 0;
+    background: var(--vscode-menu-background, #252526); color: var(--vscode-menu-foreground, #cccccc);
+    border: 1px solid var(--vscode-menu-border, #454545); border-radius: 5px; box-shadow: 0 4px 16px rgba(0,0,0,.4);
+    font-family: var(--gv-ui); font-size: 12.5px;
+}
+.ctx .mi {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 18px; padding: 4px 12px;
+    background: transparent; color: inherit; border: none; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.ctx .mi:hover, .ctx .mi:focus { background: var(--vscode-menu-selectionBackground, #04395e); color: var(--vscode-menu-selectionForeground, #fff); outline: none; }
+.ctx .mi .hint { color: var(--gv-dim); font-family: var(--gv-data); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.ctx .mi:hover .hint, .ctx .mi:focus .hint { color: inherit; opacity: .8; }
+.ctx .msep { height: 1px; margin: 4px 0; background: var(--vscode-menu-separatorBackground, #454545); }
+.toast {
+    position: fixed; right: 16px; bottom: 14px; z-index: 60; padding: 6px 12px; border-radius: 4px; font-size: 12px;
+    background: var(--vscode-notifications-background, #252526); color: var(--vscode-notifications-foreground, #cccccc);
+    border: 1px solid var(--vscode-notifications-border, #454545); box-shadow: 0 2px 8px rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .15s; pointer-events: none;
+}
+.toast.on { opacity: 1; }
+.vt-row mark { background: var(--gv-diff-bg); color: inherit; border-radius: 2px; }
+.vt-more { padding: 8px 20px; color: var(--gv-dim); font-family: var(--gv-ui); font-size: 12px; }
+table.pt td.pth { font-family: var(--gv-data); color: var(--gv-link); overflow-wrap: anywhere; width: 34%; }
+
+@media (max-width: 760px) {
+    .main { flex-direction: column; }
+    .side { width: auto !important; max-width: none; max-height: 200px; border-right: none; border-bottom: 1px solid var(--gv-border); resize: none; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <h3>Data Inspector</h3>
+    <input id="searchBox" class="input" type="text" placeholder="Filter entries by name...">
+    <div class="tools">
+        <button class="ib" title="Move to New Window" data-action="moveToNewWindow">
+            <svg width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M9 2h5v5h-1.5V4.56L7.03 10.03 6 9l5.44-5.44H9V2zM3 4h4v1.5H4.5v6h6V9H12v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></svg>
+        </button>
+        <button class="ib" id="pinTabBtn" title="Keep Open (tab is in preview mode)" data-action="pinTab">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
+        </button>
+        <div class="sep"></div>
+        <button class="ib" title="Clear All" data-action="clearAll">
+            <svg width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M6 2h4a1 1 0 0 1 1 1v1h3v1.5h-1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9H2V4h3V3a1 1 0 0 1 1-1zm0 2h4V3.5H6V4zM4.5 5.5v9h7v-9h-7zM6.5 7H8v6H6.5V7zm3 0h1.5v6H9.5V7z"/></svg>
+        </button>
+    </div>
+</div>
+<div class="main" id="main"></div>
+
+<script nonce="{{NONCE}}">
+const vscode = acquireVsCodeApi();
+const HEB_RANGE = /[֐-׿]/;
+
+// Static, hard-coded icon markup only (never data) — everything that comes from a global's value is
+// written with createElement/textContent, so HTML-special characters in a value can't inject markup.
+const ICONS = {
+    expand: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 8h6M8 5v6"/></svg>',
+    collapse: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 8h6"/></svg>',
+    pin: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 1.8l4.2 4.2-1.6.5-2.3 2.3.3 3-1.1 1.1-2.6-2.6-4 4-.8-.8 4-4-2.6-2.6 1.1-1.1 3 .3 2.3-2.3z"/></svg>',
+    branch: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><circle cx="12" cy="6" r="1.6"/><path d="M4 5.1v5.8M12 7.6c0 2.4-3 2.6-6.6 4"/></svg>',
+    remove: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>'
+};
+function icon(name) { const s = document.createElement('span'); s.style.display = 'flex'; s.innerHTML = ICONS[name]; return s; }
+
+// ---------------- value tree (src/valueTree.ts, inserted at build time) ----------------
+{{VALUE_TREE_JS}}
+
+// ---------------- state ----------------
+// entries: newest first. Each: { id, server, global, value, time, delimiter, customDelim, flipped,
+// pieceSearch, hideEmpty } plus, for the value tree: kind ('value' = a captured line, 'zw' = a whole zw output
+// with its tree in `tree`), view ('auto' | 'pieces' | 'json', for values that are JSON), treeOpen (open branches,
+// null = the default first levels), treeFilter, treeSel. A branch opened as its own entry also has branchOf (the
+// entry it was taken from) and branchLabel (its name relative to that entry, shown under it in the sidebar).
+// The rest is view state mirrored to the extension host.
+let entries = [];
+let kindFilter = '';            // '' = everything | 'globals' | 'json' (the radio chips above the sidebar tree)
+let selectedId = null;
+let pinnedId = null;
+const openKeys = new Set();
+let searchTerm = '';
+let cmpDiff = true;
+let cmpHideEmpty = false;
+let order = [];                 // entry ids in the order the sidebar shows them (arrow-key navigation)
+let revealSel = false;
+
+function normalizeEntry(en) {
+    if (typeof en.pieceSearch !== 'string') en.pieceSearch = '';
+    if (typeof en.hideEmpty !== 'boolean') en.hideEmpty = false;
+    if (typeof en.delimiter !== 'string') en.delimiter = '*';
+    if (typeof en.customDelim !== 'string') en.customDelim = '';
+    if (typeof en.flipped !== 'boolean') en.flipped = false;
+    if (typeof en.value !== 'string') en.value = '';
+    if (en.kind !== 'zw' || !en.tree || typeof en.tree !== 'object') { en.kind = 'value'; delete en.tree; }
+    if (en.view !== 'pieces' && en.view !== 'json') en.view = 'auto';
+    if (!Array.isArray(en.treeOpen)) en.treeOpen = null;
+    if (typeof en.treeFilter !== 'string') en.treeFilter = '';
+    if (typeof en.treeSel !== 'string') en.treeSel = '';
+    if (typeof en.branchOf !== 'string') { delete en.branchOf; delete en.branchLabel; }
+    else if (typeof en.branchLabel !== 'string') en.branchLabel = en.global;
+    delete en.collapsed;
+    return en;
+}
+function applyState(s) {
+    if (!s) return;
+    if (Array.isArray(s.entries)) entries = s.entries.filter(en => en && typeof en.global === 'string').map(normalizeEntry);
+    kindFilter = s.kindFilter === 'globals' || s.kindFilter === 'json' ? s.kindFilter : '';
+    selectedId = entries.some(e => e.id === s.selectedId) ? s.selectedId : null;
+    pinnedId = entries.some(e => e.id === s.pinnedId) ? s.pinnedId : null;
+    openKeys.clear();
+    if (Array.isArray(s.open)) s.open.forEach(k => { if (typeof k === 'string') openKeys.add(k); });
+    // State saved by an older version (or never opened a branch): open the branch of the selected entry
+    // so the highlighted row is actually visible in the tree.
+    const cur = byId(selectedId) || entries[0];
+    if (!openKeys.size && cur) pathKeys(cur).forEach(k => openKeys.add(k));
+}
+function snapshot() { return { entries, kindFilter, selectedId, pinnedId, open: Array.from(openKeys) }; }
+function persist() {
+    const s = snapshot();
+    vscode.setState(s);
+    // Mirrored to the extension host, which keeps its own durable copy (globalState): the webview's own
+    // state only survives the panel being hidden, not fully closed.
+    vscode.postMessage(Object.assign({ command: 'syncState' }, s));
+}
+applyState(vscode.getState());
+
+// ---------------- helpers ----------------
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function byId(id) { return entries.find(e => e.id === id); }
+function delimOf(e) { return e.delimiter === 'other' ? (e.customDelim || '') : e.delimiter; }
+function piecesOf(e) { const d = delimOf(e); return d ? e.value.split(d) : [e.value]; }
+
+// A value entry is JSON when its value is a JSON object / array (zw's "; <DYNAMIC OBJECT>" comment allowed).
+const jsonCache = new Map();    // entry id -> { value, tree }: parsed once per value, not on every render
+function jsonTextOf(e) { return e.kind === 'value' ? vtJsonText(e.value) : undefined; }
+function hasJson(e) { return jsonTextOf(e) !== undefined; }
+// Shown as a tree: every zw capture, and a JSON value unless Pieces was picked for it.
+function isTreeView(e) { return e.kind === 'zw' || (e.view !== 'pieces' && hasJson(e)); }
+// ObjectScript that holds the JSON: a global's value is text, so it has to be parsed ({}.%FromJSON(^g(1)));
+// a local that zw printed as a dynamic object is the object itself (out.data...).
+function jsonBase(e) {
+    const ref = e.global;
+    const dyn = /;\s*<DYNAMIC (?:OBJECT|ARRAY)[^>]*>\s*$/i.test(e.value);
+    if (dyn && /^%?[A-Za-z][A-Za-z0-9]*(\(.*\))?$/.test(ref)) return ref;
+    return '{}.%FromJSON(' + ref + ')';
+}
+function treeOf(e) {
+    if (e.kind === 'zw') return e.tree;
+    const js = jsonTextOf(e);
+    if (js === undefined) return null;
+    const c = jsonCache.get(e.id);
+    if (c && c.value === e.value) return c.tree;
+    const tree = vtFromJson(JSON.parse(js), jsonBase(e));
+    jsonCache.set(e.id, { value: e.value, tree });
+    return tree;
+}
+function kindLabel(e) {
+    if (e.branchOf) return 'branch';
+    if (e.kind === 'zw') return 'zw';
+    if (!hasJson(e)) return '';
+    const js = jsonTextOf(e);
+    return js[0] === '[' ? 'JSON array' : 'JSON';
+}
+
+function invpr(t) {
+    if (!t) return t;
+    let chars = t.split('');
+    const pairs = {'(':')', ')':'(', '<':'>', '>':'<', '{':'}', '}':'{', '[':']', ']':'['};
+    if (pairs[chars[0]]) chars[0] = pairs[chars[0]];
+    if (pairs[chars[chars.length-1]]) chars[chars.length-1] = pairs[chars[chars.length-1]];
+    return chars.join('');
+}
+function WG(str) {
+    if (!str) return "";
+    let s = str.replace(/ /g, ' ').trim();
+    let words = s.split(' ');
+    let processed = words.map(w => {
+        if (w.endsWith('%')) w = '%' + w.slice(0, -1);
+        if (HEB_RANGE.test(w)) w = invpr(w);
+        return w;
+    });
+    let resultWords = [];
+    let i = 0;
+    while (i < processed.length) {
+        if (!HEB_RANGE.test(processed[i])) {
+            let j = i;
+            while (j < processed.length && !HEB_RANGE.test(processed[j])) { j++; }
+            let block = processed.slice(i, j).reverse().map(w => w.split('').reverse().join(''));
+            resultWords.push(...block);
+            i = j;
+        } else {
+            resultWords.push(processed[i]);
+            i++;
+        }
+    }
+    return resultWords.join(' ').split('').reverse().join('');
+}
+function shownText(e, raw) { return e.flipped ? WG(raw) : raw; }
+
+function copyToClipboard(text, btn) {
+    const done = () => { const o = btn.textContent; btn.textContent = 'Copied'; btn.classList.add('done'); setTimeout(() => { btn.textContent = o; btn.classList.remove('done'); }, 900); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
+    else done();
+}
+
+// Top filter: the entry's name alone (e.g. ^["ACC"]LRTAB(1,400,26) or out.data) — never the server or the values.
+function matches(entry) { return !searchTerm || entry.global.toLowerCase().includes(searchTerm.toLowerCase()); }
+// The Globals / JSON chips. JSON: every zw output, branch and JSON value. Globals: every global capture (one with a
+// JSON value is in both) and anything that is not JSON.
+function isJsonEntry(e) { return e.kind === 'zw' || hasJson(e); }
+function isGlobalEntry(e) { return /^\^/.test(e.global) || !isJsonEntry(e); }
+function kindMatches(e) { return !kindFilter || (kindFilter === 'json' ? isJsonEntry(e) : isGlobalEntry(e)); }
+function visibleEntries() { return entries.filter(e => matches(e) && kindMatches(e)); }
+
+// ---------------- parsing a global reference into tree levels ----------------
+function parseGlobal(g) {
+    const m = g.match(/^\^(\[[^\]]*\]|\|[^|]*\|)?([^(]*)(?:\((.*)\))?$/);
+    if (!m) return { root: g, subs: [] };
+    const subs = [];
+    if (m[3] !== undefined) {
+        let cur = '', q = false;
+        for (const ch of m[3]) {
+            if (ch === '"') q = !q;
+            if (ch === ',' && !q) { subs.push(cur); cur = ''; } else cur += ch;
+        }
+        subs.push(cur);
+    }
+    return { root: '^' + (m[1] || '') + m[2], subs };
+}
+function cmpSub(a, b) {
+    const num = /^-?\d+(\.\d+)?$/;
+    if (num.test(a) && num.test(b)) return parseFloat(a) - parseFloat(b);
+    if (num.test(a)) return -1;
+    if (num.test(b)) return 1;
+    return a.localeCompare(b);
+}
+function srvKey(server) { return 'S:' + server; }
+function pathKeys(e) {
+    const p = parseGlobal(e.global);
+    const keys = [srvKey(e.server)];
+    let k = 'R:' + e.server + p.root;
+    keys.push(k);
+    p.subs.forEach(s => { k += '|' + s.replace(/"/g, ''); keys.push(k); });
+    return keys;
+}
+function buildTree(list) {
+    const servers = new Map();
+    list.forEach(e => {
+        const p = parseGlobal(e.global);
+        if (!servers.has(e.server)) servers.set(e.server, { roots: new Map() });
+        const roots = servers.get(e.server).roots;
+        let key = 'R:' + e.server + p.root;
+        if (!roots.has(p.root)) roots.set(p.root, { name: p.root, kids: new Map(), count: 0, entries: [], key });
+        let node = roots.get(p.root);
+        node.count++;
+        p.subs.forEach(s => {
+            key += '|' + s.replace(/"/g, '');
+            if (!node.kids.has(s)) node.kids.set(s, { name: s, kids: new Map(), count: 0, entries: [], key });
+            node = node.kids.get(s);
+            node.count++;
+        });
+        node.entries.push(e);   // list is newest-first, so entries[0] is the latest capture
+    });
+    return servers;
+}
+function isOpen(key) { return !!searchTerm || openKeys.has(key); }
+function toggleKey(key) { if (openKeys.has(key)) openKeys.delete(key); else openKeys.add(key); }
+function allBranchKeys(node, out) {
+    if (node.kids.size || node.entries.length > 1) out.push(node.key);
+    node.kids.forEach(k => allBranchKeys(k, out));
+}
+
+// ---------------- sidebar ----------------
+function actionButtons(e, host) {
+    const pn = mk('button', 'act' + (pinnedId === e.id ? ' on' : ''));
+    pn.appendChild(icon('pin'));
+    pn.title = pinnedId === e.id ? 'Unpin' : 'Pin to compare';
+    pn.addEventListener('click', ev => { ev.stopPropagation(); togglePin(e.id); });
+    host.appendChild(pn);
+    const rm = mk('button', 'act rm');
+    rm.appendChild(icon('remove'));
+    rm.title = 'Remove';
+    rm.addEventListener('click', ev => { ev.stopPropagation(); removeEntry(e.id); });
+    host.appendChild(rm);
+}
+function shortTime(t) { return String(t || '').replace(/:\d\d(?=\s|$)/, ''); }
+
+// Branches opened as entries, by the id of the entry they came from (only while that entry is shown too;
+// otherwise a branch stands on its own under its full name).
+let branchKids = new Map();
+function branchRows(host, e, depth) {
+    (branchKids.get(e.id) || []).forEach(b => treeEntryRow(host, b, depth, b.branchLabel, 'branch'));
+}
+function treeEntryRow(host, e, depth, label, how) {
+    const isCapture = how === 'capture', isBranch = how === 'branch';
+    const row = mk('div', 'tn-row' + (isCapture ? ' cap' : '') + (isBranch ? ' br' : '') + (e.id === selectedId ? ' sel' : ''));
+    row.dataset.id = e.id;
+    row.style.paddingLeft = (depth * 14 + 6) + 'px';
+    const car = mk('span', 'car');
+    if (isBranch) { car.appendChild(icon('branch')); car.style.display = 'flex'; car.style.justifyContent = 'center'; }
+    row.appendChild(car);
+    row.appendChild(mk('span', 'nm', label));
+    if (!isCapture && !isBranch) row.appendChild(mk('span', 'cnt', shortTime(e.time)));
+    actionButtons(e, row);
+    row.title = isBranch ? e.global + '  (branch, captured ' + e.time + ')' : e.server + ' » ' + e.global + '  (' + e.time + ')';
+    row.addEventListener('click', () => select(e.id));
+    order.push(e.id);
+    host.appendChild(row);
+    branchRows(host, e, depth + 1);
+}
+function treeNodeRows(host, node, depth) {
+    const multi = node.entries.length > 1;
+    const single = node.entries.length === 1 ? node.entries[0] : null;
+    const hasKids = node.kids.size > 0 || multi;
+    const open = isOpen(node.key);
+    if (single && !hasKids) { treeEntryRow(host, single, depth, node.name); return; }
+
+    const row = mk('div', 'tn-row' + (single && single.id === selectedId ? ' sel' : ''));
+    row.style.paddingLeft = (depth * 14 + 6) + 'px';
+    if (single) row.dataset.id = single.id;
+    row.appendChild(mk('span', 'car', hasKids ? (open ? '▼' : '▶') : ''));
+    row.appendChild(mk('span', 'nm' + (depth === 0 ? ' tn-root' : ''), node.name));
+    row.appendChild(mk('span', 'cnt', String(node.count)));
+    if (single) { row.appendChild(mk('span', 'cnt', shortTime(single.time))); actionButtons(single, row); order.push(single.id); }
+    row.title = single ? single.server + ' » ' + single.global : node.name;
+    row.addEventListener('click', () => {
+        if (hasKids) toggleKey(node.key);
+        if (single) selectedId = single.id;
+        else if (multi && !open) selectedId = node.entries[0].id;
+        persist(); render();
+    });
+    host.appendChild(row);
+    if (single) branchRows(host, single, depth + 1);
+    if (!open) return;
+    if (multi) node.entries.forEach(e => treeEntryRow(host, e, depth + 1, e.time, 'capture'));
+    Array.from(node.kids.values()).sort((a, b) => cmpSub(a.name, b.name)).forEach(k => treeNodeRows(host, k, depth + 1));
+}
+function renderTree(body) {
+    const list = visibleEntries();
+    if (!list.length) {
+        const why = !entries.length ? 'Nothing here yet.'
+            : kindFilter && entries.some(matches) ? 'No ' + (kindFilter === 'json' ? 'JSON / zw' : 'global') + ' entries. Click the chip again to show everything.'
+            : 'No entries match the filter.';
+        body.appendChild(mk('div', 'side-empty', why));
+        return;
+    }
+    const shown = new Set(list.map(e => e.id));
+    branchKids = new Map();
+    list.forEach(e => {
+        if (!e.branchOf || !shown.has(e.branchOf)) return;
+        if (!branchKids.has(e.branchOf)) branchKids.set(e.branchOf, []);
+        branchKids.get(e.branchOf).push(e);
+    });
+    // Oldest branch first under its entry, in the order they were opened.
+    branchKids.forEach(arr => arr.reverse());
+    const top = list.filter(e => !(e.branchOf && shown.has(e.branchOf)));
+    buildTree(top).forEach((srv, name) => {
+        const key = srvKey(name);
+        const open = isOpen(key);
+        const sh = mk('div', 'tn-srv');
+        sh.appendChild(mk('span', 'car', open ? '▼' : '▶'));
+        sh.appendChild(mk('span', 'nm', name));
+        sh.title = name;
+        sh.addEventListener('click', () => { toggleKey(key); persist(); render(); });
+        body.appendChild(sh);
+        if (!open) return;
+        srv.roots.forEach(root => treeNodeRows(body, root, 0));
+    });
+}
+// Globals | JSON: radio-like chips, off by default (everything shows). Clicking one shows only that kind,
+// clicking the other switches over, clicking the active one turns it off again.
+function kindChips(host) {
+    const seg = mk('div', 'vseg');
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', 'Show only');
+    const base = entries.filter(matches);
+    [['globals', 'Globals', base.filter(isGlobalEntry).length, 'Show only global captures (click again to show everything)'],
+     ['json', 'JSON', base.filter(isJsonEntry).length, 'Show only zw output, JSON values and branches (click again to show everything)']].forEach(([k, label, n, tip]) => {
+        const on = kindFilter === k;
+        const b = mk('button', on ? 'on' : '');
+        b.title = tip;
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.appendChild(document.createTextNode(label));
+        b.appendChild(mk('span', 'cnt', String(n)));
+        b.addEventListener('click', () => {
+            kindFilter = on ? '' : k;
+            const cur = byId(selectedId);
+            if (cur && !kindMatches(cur)) { const first = visibleEntries()[0]; selectedId = first ? first.id : selectedId; }
+            revealSel = true; persist(); render();
+        });
+        seg.appendChild(b);
+    });
+    host.appendChild(seg);
+}
+function buildSide() {
+    const side = mk('div', 'side');
+    const head = mk('div', 'side-head');
+    kindChips(head);
+    head.appendChild(mk('span', 'sp'));
+    const ex = mk('button', 'ib'); ex.title = 'Expand all'; ex.appendChild(icon('expand'));
+    ex.addEventListener('click', () => {
+        const keys = [];
+        buildTree(visibleEntries()).forEach((srv, name) => { keys.push(srvKey(name)); srv.roots.forEach(r => allBranchKeys(r, keys)); });
+        keys.forEach(k => openKeys.add(k)); persist(); render();
+    });
+    const co = mk('button', 'ib'); co.title = 'Collapse all'; co.appendChild(icon('collapse'));
+    co.addEventListener('click', () => { openKeys.clear(); persist(); render(); });
+    head.appendChild(ex); head.appendChild(co);
+    side.appendChild(head);
+    const body = mk('div', 'side-body');
+    body.id = 'sideBody';
+    side.appendChild(body);
+    order = [];
+    renderTree(body);
+    return side;
+}
+
+// ---------------- detail pane ----------------
+function delimControls(e, onChange, host) {
+    const lab = mk('label');
+    lab.appendChild(document.createTextNode('Split by '));
+    const s = mk('select', 'sel');
+    [['*', '*'], ['^', '^'], ['|', '|'], ['~', '~'], ['other', 'Other:']].forEach(([v, l]) => {
+        const o = mk('option', null, l); o.value = v; if (e.delimiter === v) o.selected = true; s.appendChild(o);
+    });
+    s.addEventListener('change', () => { e.delimiter = s.value; persist(); onChange(); });
+    lab.appendChild(s);
+    if (e.delimiter === 'other') {
+        const i = mk('input', 'dl'); i.value = e.customDelim || ''; i.placeholder = 'delim';
+        i.addEventListener('change', () => { e.customDelim = i.value; persist(); onChange(); });
+        lab.appendChild(i);
+    }
+    host.appendChild(lab);
+}
+function rawBar(e) {
+    const r = mk('div', 'rawbar');
+    r.appendChild(mk('span', 'lbl', 'Raw'));
+    const body = mk('div', 'body');
+    const d = delimOf(e);
+    if (d) {
+        e.value.split(d).forEach((part, i) => {
+            if (i > 0) body.appendChild(mk('span', 'dsep', d));
+            body.appendChild(document.createTextNode(part));
+        });
+    } else body.textContent = e.value;
+    r.appendChild(body);
+    const cb = mk('button', 'copy', 'Copy');
+    cb.addEventListener('click', () => copyToClipboard(e.value, cb));
+    r.appendChild(cb);
+    return r;
+}
+function fillPieces(e, host, stats) {
+    host.innerHTML = '';
+    const all = piecesOf(e);
+    const term = (e.pieceSearch || '').trim().toLowerCase();
+    const t = mk('table', 'pt'); const tb = mk('tbody'); t.appendChild(tb);
+    let shown = 0;
+    all.forEach((raw, i) => {
+        if (e.hideEmpty && raw === '') return;
+        const txt = shownText(e, raw);
+        if (term && !txt.toLowerCase().includes(term)) return;
+        shown++;
+        const tr = mk('tr');
+        tr.appendChild(mk('td', 'n', String(i + 1)));
+        const v = mk('td', 'v');
+        if (raw === '') v.appendChild(mk('span', 'empty', '[empty]')); else v.textContent = txt;
+        tr.appendChild(v);
+        const c = mk('td', 'c'); const b = mk('button', 'copy', 'Copy');
+        b.addEventListener('click', () => copyToClipboard(txt, b));
+        c.appendChild(b); tr.appendChild(c); tb.appendChild(tr);
+    });
+    host.appendChild(t);
+    stats.textContent = (shown === all.length ? all.length : shown + ' of ' + all.length) + ' piece' + (all.length === 1 ? '' : 's');
+}
+function pinButton(e) {
+    const on = pinnedId === e.id;
+    const b = mk('button', 'ghost' + (on ? ' on' : ''));
+    b.appendChild(icon('pin'));
+    b.appendChild(document.createTextNode(on ? 'Pinned' : 'Pin to compare'));
+    b.title = on ? 'Click to unpin' : 'Pin this, then pick another entry to see them side by side';
+    b.addEventListener('click', () => togglePin(e.id));
+    return b;
+}
+// ---------------- value tree in the detail pane ----------------
+const SEP = '\u0001';           // joins the labels of a node's path into one key (labels may hold anything else)
+const TREE_ROW_LIMIT = 3000;    // rows drawn at once; the filter narrows a bigger tree
+
+// Pieces | JSON, for a captured value that is JSON (a zw capture is always a tree).
+function viewSwitch(e, host) {
+    if (e.kind !== 'value' || !hasJson(e)) return;
+    const seg = mk('div', 'vseg');
+    const cur = isTreeView(e) ? 'json' : 'pieces';
+    [['pieces', 'Pieces', 'Split the value into pieces by a delimiter'], ['json', 'JSON', 'Show the value as a JSON tree']].forEach(([k, label, tip]) => {
+        const b = mk('button', cur === k ? 'on' : '', label);
+        b.title = tip;
+        b.addEventListener('click', () => { e.view = k; persist(); render(); });
+        seg.appendChild(b);
+    });
+    host.appendChild(seg);
+}
+function nodeAt(root, key) {
+    if (!key) return null;
+    let n = root;
+    for (const label of key.split(SEP)) {
+        const hit = (n.k || []).find(([l]) => l === label);
+        if (!hit) return null;
+        n = hit[1];
+    }
+    return n;
+}
+// Branches open by default: the first two levels (a zw capture's variables and their first level of keys).
+function defaultOpenKeys(root) {
+    const out = [];
+    const walk = (n, key, depth) => {
+        if (depth >= 2 || !(n.k && n.k.length)) return;
+        if (key) out.push(key);
+        n.k.forEach(([l, c]) => walk(c, key ? key + SEP + l : l, depth + 1));
+    };
+    walk(root, '', 0);
+    return out;
+}
+function openSetOf(e, root) { return new Set(e.treeOpen || defaultOpenKeys(root)); }
+function revealKey(e, key) {
+    const root = treeOf(e);
+    if (!root || !key) return;
+    const set = openSetOf(e, root);
+    const parts = key.split(SEP);
+    for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join(SEP));
+    e.treeOpen = Array.from(set);
+    e.treeSel = key;
+}
+// Text of a leaf as shown (strings in quotes, Hebrew flipped when Flip is on).
+function leafText(e, n) {
+    if (n.v === undefined) return '';
+    return n.t === 'str' ? '"' + shownText(e, n.v) + '"' : shownText(e, n.v);
+}
+// A branch: something with keys below it (a JSON object / array, a local array level, an object dump section).
+function isBranchNode(n) { return n.t === 'obj' || n.t === 'arr' || ((n.k || []).length > 0 && n.t !== 'str'); }
+// What Copy puts on the clipboard: a branch as JSON, a leaf as its value.
+function copyText(n) {
+    if (isBranchNode(n)) return JSON.stringify(vtToJson(n), null, 2);
+    return n.v === undefined ? '' : n.v;
+}
+// Copy Key: the key as text - loanPurposes, 2 for an array item, x for a local array subscript printed as "x".
+function keyText(label) { const u = vtUnquote(label); return u === undefined ? label : u; }
+// Every key at and below `key` that has children (Expand Branch opens them all).
+function branchKeys(n, key, out) {
+    if (!(n.k && n.k.length)) return out;
+    out.push(key);
+    if (out.length < 20000) n.k.forEach(([l, c]) => branchKeys(c, key + SEP + l, out));
+    return out;
+}
+
+// ---------------- row menu (the ... button on a row, or right-click) ----------------
+let ctxEl = null, ctxOwner = null;
+function closeMenu() {
+    if (ctxEl) { ctxEl.remove(); ctxEl = null; }
+    if (ctxOwner) { ctxOwner.classList.remove('open'); ctxOwner.setAttribute('aria-expanded', 'false'); ctxOwner = null; }
+}
+// items: { label, hint?, run } or '-' for a separator. (x, y): where to put its top-left corner, kept inside the window.
+function openMenu(items, x, y, owner) {
+    closeMenu();
+    const m = mk('div', 'ctx');
+    m.setAttribute('role', 'menu');
+    let lastSep = true;
+    items.forEach(it => {
+        if (it === '-') { if (!lastSep) m.appendChild(mk('div', 'msep')); lastSep = true; return; }
+        const b = mk('button', 'mi');
+        b.setAttribute('role', 'menuitem');
+        b.appendChild(mk('span', null, it.label));
+        if (it.hint) { const h = mk('span', 'hint', it.hint); h.title = it.hint; b.appendChild(h); }
+        b.addEventListener('click', ev => { ev.stopPropagation(); closeMenu(); it.run(); });
+        m.appendChild(b);
+        lastSep = false;
+    });
+    if (m.lastChild && m.lastChild.className === 'msep') m.lastChild.remove();
+    document.body.appendChild(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px';
+    m.style.top = Math.max(4, (y + h > window.innerHeight - 4 ? y - h : y)) + 'px';
+    ctxEl = m;
+    if (owner) { ctxOwner = owner; owner.classList.add('open'); owner.setAttribute('aria-expanded', 'true'); }
+    const first = m.querySelector('.mi');
+    if (first) first.focus();
+}
+document.addEventListener('mousedown', ev => { if (ctxEl && !ctxEl.contains(ev.target) && ev.target !== ctxOwner) closeMenu(); }, true);
+document.addEventListener('scroll', ev => { if (ctxEl && !ctxEl.contains(ev.target)) closeMenu(); }, true);
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+// Arrow keys / Home / End move in the menu, Escape closes it (and goes back to the ... button).
+document.addEventListener('keydown', ev => {
+    if (!ctxEl) return;
+    const items = Array.from(ctxEl.querySelectorAll('.mi'));
+    const i = items.indexOf(document.activeElement);
+    let j = -1;
+    if (ev.key === 'Escape') { const o = ctxOwner; closeMenu(); if (o) o.focus(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    if (ev.key === 'ArrowDown') j = i < 0 ? 0 : (i + 1) % items.length;
+    else if (ev.key === 'ArrowUp') j = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End') j = items.length - 1;
+    else if (ev.key === 'Tab') { closeMenu(); return; }
+    if (j >= 0) { items[j].focus(); ev.preventDefault(); ev.stopImmediatePropagation(); }
+}, true);
+
+let toastEl = null, toastTimer = 0;
+function toast(text) {
+    if (!toastEl) { toastEl = mk('div', 'toast'); toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+    toastEl.textContent = text;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1200);
+}
+function clip(text, what) {
+    const done = () => toast(what + ' copied');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => toast('Could not copy'));
+    else toast('Could not copy');
+}
+function appendMarked(el, text, term) {
+    if (!term) { el.textContent = text; return; }
+    const low = text.toLowerCase();
+    let at = 0, i;
+    while ((i = low.indexOf(term, at)) >= 0) {
+        if (i > at) el.appendChild(document.createTextNode(text.slice(at, i)));
+        el.appendChild(mk('mark', null, text.slice(i, i + term.length)));
+        at = i + term.length;
+    }
+    if (at < text.length) el.appendChild(document.createTextNode(text.slice(at)));
+}
+function fillTree(e, host, stats) {
+    host.innerHTML = '';
+    const root = treeOf(e);
+    if (!root) return;
+    const term = (e.treeFilter || '').trim().toLowerCase();
+    const open = openSetOf(e, root);
+    // With a filter: keep the nodes whose label or value matches, plus everything above them (shown open).
+    let keep = null;
+    if (term) {
+        keep = new Set();
+        const mark = (n, key, label) => {
+            let hit = label.toLowerCase().includes(term) || (n.v !== undefined && leafText(e, n).toLowerCase().includes(term));
+            (n.k || []).forEach(([l, c]) => { if (mark(c, key + SEP + l, l)) hit = true; });
+            if (hit) keep.add(key);
+            return hit;
+        };
+        (root.k || []).forEach(([l, c]) => mark(c, l, l));
+    }
+    let drawn = 0, skipped = 0;
+    const walk = (n, key, label, depth, parent) => {
+        if (keep && !keep.has(key)) return;
+        if (drawn >= TREE_ROW_LIMIT) { skipped++; return; }
+        drawn++;
+        const kids = n.k || [];
+        const isOpen = kids.length > 0 && (keep ? true : open.has(key));
+        const row = mk('div', 'vt-row' + (e.treeSel === key ? ' sel' : ''));
+        row.dataset.key = key;
+        row.style.paddingLeft = (depth * 16) + 'px';
+        const car = mk('span', 'car', kids.length ? (isOpen ? '▼' : '▶') : '');
+        if (kids.length) car.addEventListener('click', ev => {
+            ev.stopPropagation();
+            const set = openSetOf(e, root);
+            if (set.has(key)) set.delete(key); else set.add(key);
+            e.treeOpen = Array.from(set); e.treeSel = key;
+            persist(); fillTree(e, host, stats);
+        });
+        row.appendChild(car);
+        const keyCls = n.t === 'sec' ? 'key sec' : (parent && parent.t !== 'obj' && parent.t !== 'arr' && depth > 0 && n.t !== 'sec' && parent.t !== 'sec' ? 'key sub' : 'key');
+        const k = mk('span', keyCls);
+        appendMarked(k, label, term);
+        row.appendChild(k);
+        const hasVal = n.v !== undefined && n.v !== '' && n.t !== 'sec';
+        if (hasVal || n.t === 'obj' || n.t === 'arr') row.appendChild(mk('span', 'colon', ':'));
+        if (hasVal) {
+            const v = mk('span', 'val ' + (n.t === 'node' ? 'raw' : n.t));
+            appendMarked(v, leafText(e, n), term);
+            row.appendChild(v);
+        } else row.appendChild(mk('span', 'val'));
+        if (n.t === 'obj' || n.t === 'arr') row.appendChild(mk('span', 'meta', (n.t === 'obj' ? '{' : '[') + kids.length + (n.t === 'obj' ? '}' : ']')));
+        else if (kids.length && n.t !== 'sec') row.appendChild(mk('span', 'meta', '(' + kids.length + ')'));
+        const more = mk('button', 'more', '⋯');
+        more.title = 'More actions';
+        more.setAttribute('aria-label', 'Actions for ' + label);
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
+        row.appendChild(more);
+        row.title = n.p ? n.p : label;
+        const pick = () => {
+            if (e.treeSel === key) return;
+            e.treeSel = key;
+            host.querySelectorAll('.vt-row.sel').forEach(r => r.classList.remove('sel'));
+            row.classList.add('sel');
+            persist();
+        };
+        const menu = () => rowMenu(e, n, key, label, () => fillTree(e, host, stats));
+        more.addEventListener('click', ev => {
+            ev.stopPropagation();
+            if (ctxOwner === more) { closeMenu(); return; }
+            pick();
+            const rc = more.getBoundingClientRect();
+            openMenu(menu(), rc.right - 200, rc.bottom + 2, more);
+        });
+        row.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); pick(); openMenu(menu(), ev.clientX, ev.clientY); });
+        row.addEventListener('click', pick);
+        row.addEventListener('dblclick', () => { if (kids.length) car.click(); });
+        host.appendChild(row);
+        if (isOpen) kids.forEach(([l, c]) => walk(c, key + SEP + l, l, depth + 1, n));
+    };
+    (root.k || []).forEach(([l, c]) => walk(c, l, l, 0, root));
+    if (!drawn) host.appendChild(mk('div', 'vt-more', term ? 'Nothing matches the filter.' : 'Empty.'));
+    if (skipped) host.appendChild(mk('div', 'vt-more', 'Only the first ' + TREE_ROW_LIMIT + ' rows are shown; use the filter to find the rest.'));
+    const total = vtCount(root) - 1;
+    stats.textContent = term ? (keep.size + ' of ' + total + ' match') : (total + ' node' + (total === 1 ? '' : 's'));
+    if (e.treeSel) { const r = host.querySelector('.vt-row.sel'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' }); }
+}
+// Open as JSON: the selected branch (or everything) in a read-only JSON editor next to the viewer.
+function openAsJson(e) {
+    const root = treeOf(e);
+    if (!root) return;
+    const sel = e.treeSel ? nodeAt(root, e.treeSel) : null;
+    let data, title = e.global;
+    if (sel) { data = vtToJson(sel); title += ' » ' + e.treeSel.split(SEP).join('.'); }
+    else if (e.kind === 'zw') { const top = root.k || []; data = top.length === 1 ? vtToJson(top[0][1]) : vtToJson(root); }
+    else data = JSON.parse(jsonTextOf(e));
+    vscode.postMessage({ command: 'openJson', title, text: JSON.stringify(data, null, 2) });
+}
+// Collapse all: everything closed except the top level - each variable of a zw output stays open one level.
+// (A JSON value has no single top node: its first keys are the top level and always show.)
+function rootKeys(e) {
+    const root = treeOf(e);
+    if (!root || e.kind !== 'zw') return [];
+    return (root.k || []).filter(([, c]) => c.k && c.k.length).map(([l]) => l);
+}
+// The name a branch gets as an entry: the ObjectScript that reaches it when that is a plain path (out.data.%Get(0),
+// arr(1,"x") - the same names a Ctrl+Clicked chain gets), else the path from the entry's own name
+// (schema.properties.loanPurposes, ^g("repay").data.loans).
+function branchName(e, key) {
+    const root = treeOf(e);
+    const n = nodeAt(root, key);
+    if (n && n.p && !/%FromJSON\(/i.test(n.p)) return n.p;
+    const labels = key.split(SEP);
+    let name, parent, i;
+    if (e.kind === 'zw') { name = labels[0]; parent = nodeAt(root, labels[0]); i = 1; }
+    else { name = e.global; parent = root; i = 0; }
+    for (; i < labels.length && parent; i++) {
+        const l = labels[i];
+        name = parent.t === 'arr' || parent.t === 'obj' ? vtMember(name, l, parent.t === 'arr') : name + '.' + keyText(l);
+        const hit = (parent.k || []).find(([x]) => x === l);
+        parent = hit ? hit[1] : null;
+    }
+    return name;
+}
+// Open Branch as Entry: the branch becomes an entry of its own, as if it had been zw'd at the prompt - but it is
+// cut from this capture (nothing is typed or read again), so it works without a terminal at a prompt, after the
+// variable is gone, and for a global's JSON value. It is listed under the entry it came from.
+function openBranchAsEntry(e, key, n) {
+    const name = branchName(e, key);
+    const had = entries.find(x => x.branchOf === e.id && x.global === name);
+    if (had) { selectedId = had.id; revealSel = true; persist(); render(); toast(name + ' is already open'); return; }
+    const clone = JSON.parse(JSON.stringify(n));
+    const en = normalizeEntry({
+        id: Date.now() + '-' + Math.random().toString(36).slice(2),
+        server: e.server, global: name, value: name + '=' + JSON.stringify(vtToJson(n)), time: e.time,
+        delimiter: '*', customDelim: '', flipped: e.flipped, pieceSearch: '', hideEmpty: false,
+        kind: 'zw', tree: { t: 'node', k: [[name, clone]] },
+        branchOf: e.id, branchLabel: name.startsWith(e.global) && name.length > e.global.length ? name.slice(e.global.length) : name
+    });
+    entries.unshift(en);
+    if (kindFilter && !kindMatches(en)) kindFilter = '';
+    pathKeys(e).forEach(k => openKeys.add(k));
+    selectedId = en.id;
+    revealSel = true;
+    persist(); render();
+}
+function rowMenu(e, n, key, label, refresh) {
+    const root = treeOf(e);
+    const branch = isBranchNode(n);
+    const items = [];
+    items.push({ label: branch ? 'Copy Branch' : 'Copy Value', run: () => clip(copyText(n), branch ? 'Branch' : 'Value') });
+    if (branch) items.push({ label: 'Copy Minified', run: () => clip(JSON.stringify(vtToJson(n)), 'Minified branch') });
+    const kt = keyText(label);
+    items.push({ label: 'Copy Key', hint: kt, run: () => clip(kt, 'Key') });
+    if (n.p) items.push({ label: 'Copy Path', run: () => clip(n.p, 'Path') });
+    if ((n.k || []).length) {
+        const isOpenNow = openSetOf(e, root).has(key);
+        items.push('-');
+        items.push({ label: isOpenNow ? 'Collapse Branch' : 'Expand Branch', run: () => {
+            const set = openSetOf(e, root);
+            if (isOpenNow) { set.delete(key); Array.from(set).forEach(k => { if (k.startsWith(key + SEP)) set.delete(k); }); }
+            else branchKeys(n, key, []).forEach(k => set.add(k));
+            e.treeOpen = Array.from(set); persist(); refresh();
+        } });
+    }
+    if (branch) {
+        items.push('-');
+        // Like Open as JSON in the bar above, but for this row's branch whatever is selected.
+        items.push({ label: 'Open Branch as JSON', run: () => vscode.postMessage({ command: 'openJson', title: branchName(e, key), text: JSON.stringify(vtToJson(n), null, 2) }) });
+        items.push({ label: 'Open Branch as Entry', run: () => openBranchAsEntry(e, key, n) });
+    }
+    return items;
+}
+function buildTreeDetail(e, pane) {
+    const host = mk('div', 'vt');
+    const ctl = mk('div', 'md-ctl');
+    const stats = mk('span', 'stats');
+    viewSwitch(e, ctl);
+    const fb = mk('button', 'chip-btn' + (e.flipped ? ' on' : ''), e.flipped ? 'Flipped' : 'Original');
+    fb.title = 'Flip Hebrew text for display';
+    fb.addEventListener('click', () => { e.flipped = !e.flipped; persist(); render(); });
+    ctl.appendChild(fb);
+    const sr = mk('input', 'input grow'); sr.type = 'text'; sr.placeholder = 'Filter keys or values...'; sr.value = e.treeFilter || '';
+    sr.addEventListener('input', () => { e.treeFilter = sr.value; persist(); fillTree(e, host, stats); });
+    ctl.appendChild(sr);
+    const ex = mk('button', 'ib'); ex.title = 'Expand all'; ex.appendChild(icon('expand'));
+    ex.addEventListener('click', () => {
+        const keys = [];
+        const walk = (n, key) => { if (!(n.k && n.k.length)) return; if (key) keys.push(key); if (keys.length < 20000) n.k.forEach(([l, c]) => walk(c, key ? key + SEP + l : l)); };
+        walk(treeOf(e), '');
+        e.treeOpen = keys; persist(); fillTree(e, host, stats);
+    });
+    const co = mk('button', 'ib'); co.title = 'Collapse all'; co.appendChild(icon('collapse'));
+    co.title = 'Collapse all (the top level stays open)';
+    co.addEventListener('click', () => { e.treeOpen = rootKeys(e); persist(); fillTree(e, host, stats); });
+    ctl.appendChild(ex); ctl.appendChild(co);
+    const oj = mk('button', 'ghost', 'Open as JSON');
+    oj.title = 'Open the selected branch (or all of it) in a read-only JSON editor';
+    oj.addEventListener('click', () => openAsJson(e));
+    ctl.appendChild(oj);
+    ctl.appendChild(stats);
+    pane.appendChild(ctl);
+    if (e.kind === 'zw') {
+        // The output as printed, for reference (and to copy all of it).
+        const r = mk('div', 'rawbar');
+        r.appendChild(mk('span', 'lbl', 'Output'));
+        r.appendChild(mk('div', 'body', e.value));
+        const cb = mk('button', 'copy', 'Copy'); cb.addEventListener('click', () => copyToClipboard(e.value, cb));
+        r.appendChild(cb);
+        pane.appendChild(r);
+    } else pane.appendChild(rawBar(e));
+    pane.appendChild(host);
+    fillTree(e, host, stats);
+    return pane;
+}
+// Two trees side by side: one row per key path, differing values marked.
+function buildTreeCompare(p, e) {
+    const pane = mk('div', 'pane');
+    const heads = mk('div', 'cmp-heads');
+    [['Pinned', p, true], ['Selected', e, false]].forEach(([k, x, pin]) => {
+        const d = mk('div', pin ? 'pinned' : '');
+        const kk = mk('div', 'k');
+        kk.appendChild(mk('span', null, k + ' · ' + x.time));
+        kk.appendChild(mk('span', 'sp'));
+        viewSwitch(x, kk);
+        d.appendChild(kk);
+        d.appendChild(mk('div', 'g', x.global));
+        d.title = x.server;
+        heads.appendChild(d);
+    });
+    pane.appendChild(heads);
+    const ctl = mk('div', 'md-ctl'); ctl.style.marginTop = '10px';
+    const both = p.flipped && e.flipped;
+    const fb = mk('button', 'chip-btn' + (both ? ' on' : ''), both ? 'Flipped' : 'Original');
+    fb.title = 'Flip Hebrew text for display (both entries)';
+    fb.addEventListener('click', () => { const f = !both; p.flipped = f; e.flipped = f; persist(); render(); });
+    ctl.appendChild(fb);
+    const dh = mk('label'); const dc = document.createElement('input'); dc.type = 'checkbox'; dc.checked = cmpDiff;
+    dh.appendChild(dc); dh.appendChild(document.createTextNode('Highlight differences')); ctl.appendChild(dh);
+    const oh = mk('label'); const oc = document.createElement('input'); oc.type = 'checkbox'; oc.checked = cmpHideEmpty;
+    oh.appendChild(oc); oh.appendChild(document.createTextNode('Only differences')); ctl.appendChild(oh);
+    const un = mk('button', 'ghost', 'Unpin'); un.addEventListener('click', () => { pinnedId = null; persist(); render(); });
+    ctl.appendChild(un);
+    const st = mk('span', 'stats'); ctl.appendChild(st);
+    pane.appendChild(ctl);
+    const host = mk('div', 'pieces'); pane.appendChild(host);
+    function fill() {
+        host.innerHTML = '';
+        const a = vtFlatten(treeOf(p)), b = vtFlatten(treeOf(e));
+        const paths = Array.from(a.keys());
+        b.forEach((_, k) => { if (!a.has(k)) paths.push(k); });
+        const t = mk('table', 'pt');
+        const th = mk('thead'); const hr = mk('tr');
+        ['Key', 'Pinned', 'Selected'].forEach(h => hr.appendChild(mk('th', null, h)));
+        th.appendChild(hr); t.appendChild(th);
+        const tb = mk('tbody'); let diffs = 0, shown = 0;
+        paths.forEach(path => {
+            const x = a.get(path), y = b.get(path);
+            const same = x === y;
+            if (!same) diffs++;
+            if (cmpHideEmpty && same) return;
+            if (shown >= TREE_ROW_LIMIT) return;
+            shown++;
+            const tr = mk('tr');
+            tr.appendChild(mk('td', 'pth', path));
+            [[x, p], [y, e]].forEach(([val, en], k) => {
+                const td = mk('td', 'v');
+                if (val === undefined) td.appendChild(mk('span', 'empty', '[missing]')); else td.textContent = shownText(en, val);
+                if (cmpDiff && !same && k === 1) td.classList.add('diff');
+                tr.appendChild(td);
+            });
+            tb.appendChild(tr);
+        });
+        t.appendChild(tb); host.appendChild(t);
+        st.textContent = diffs + ' of ' + paths.length + ' key' + (paths.length === 1 ? '' : 's') + ' differ';
+    }
+    dc.addEventListener('change', () => { cmpDiff = dc.checked; fill(); });
+    oc.addEventListener('change', () => { cmpHideEmpty = oc.checked; fill(); });
+    fill();
+    return pane;
+}
+
+function buildDetail(e) {
+    const pane = mk('div', 'pane');
+    if (!e) {
+        pane.appendChild(mk('div', 'nothing', 'Ctrl+Click a line that contains a global (name=value) in a terminal, a variable in a command you ran, or any line of a zw output, and it shows up here.'));
+        return pane;
+    }
+    const h = mk('div', 'md-head');
+    const tt = mk('div', 'tt');
+    const g = mk('div', 'g', e.global);
+    const kl = kindLabel(e);
+    if (kl) g.appendChild(mk('span', 'kind', kl));
+    tt.appendChild(g);
+    tt.appendChild(mk('div', 's', e.server));
+    let when = 'Captured ' + e.time;
+    if (e.branchOf) { const from = byId(e.branchOf); when += ' · branch of ' + (from ? from.global : 'a removed entry'); }
+    tt.appendChild(mk('div', 't', when));
+    h.appendChild(tt);
+    h.appendChild(pinButton(e));
+    pane.appendChild(h);
+    if (isTreeView(e)) return buildTreeDetail(e, pane);
+
+    const host = mk('div', 'pieces');
+    const ctl = mk('div', 'md-ctl');
+    const stats = mk('span', 'stats');
+    viewSwitch(e, ctl);
+    delimControls(e, render, ctl);
+    const fb = mk('button', 'chip-btn' + (e.flipped ? ' on' : ''), e.flipped ? 'Flipped' : 'Original');
+    fb.title = 'Flip Hebrew text for display';
+    fb.addEventListener('click', () => { e.flipped = !e.flipped; persist(); render(); });
+    ctl.appendChild(fb);
+    const sr = mk('input', 'input grow'); sr.type = 'text'; sr.placeholder = 'Search pieces...'; sr.value = e.pieceSearch || '';
+    sr.addEventListener('input', () => { e.pieceSearch = sr.value; persist(); fillPieces(e, host, stats); });
+    ctl.appendChild(sr);
+    const hl = mk('label'); const hc = document.createElement('input'); hc.type = 'checkbox'; hc.checked = !!e.hideEmpty;
+    hc.addEventListener('change', () => { e.hideEmpty = hc.checked; persist(); fillPieces(e, host, stats); });
+    hl.appendChild(hc); hl.appendChild(document.createTextNode('Hide empty'));
+    ctl.appendChild(hl);
+    ctl.appendChild(stats);
+    pane.appendChild(ctl);
+    pane.appendChild(rawBar(e));
+    pane.appendChild(host);
+    fillPieces(e, host, stats);
+    return pane;
+}
+function buildCompare(p, e) {
+    const pane = mk('div', 'pane');
+    const heads = mk('div', 'cmp-heads');
+    [['Pinned', p, true], ['Selected', e, false]].forEach(([k, x, pin]) => {
+        const d = mk('div', pin ? 'pinned' : '');
+        const kk = mk('div', 'k');
+        kk.appendChild(mk('span', null, k + ' · ' + x.time));
+        kk.appendChild(mk('span', 'sp'));
+        delimControls(x, render, kk);
+        d.appendChild(kk);
+        d.appendChild(mk('div', 'g', x.global));
+        d.title = x.server;
+        heads.appendChild(d);
+    });
+    pane.appendChild(heads);
+
+    const ctl = mk('div', 'md-ctl'); ctl.style.marginTop = '10px';
+    const both = p.flipped && e.flipped;
+    const fb = mk('button', 'chip-btn' + (both ? ' on' : ''), both ? 'Flipped' : 'Original');
+    fb.title = 'Flip Hebrew text for display (both entries)';
+    fb.addEventListener('click', () => { const f = !both; p.flipped = f; e.flipped = f; persist(); render(); });
+    ctl.appendChild(fb);
+    const dh = mk('label'); const dc = document.createElement('input'); dc.type = 'checkbox'; dc.checked = cmpDiff;
+    dh.appendChild(dc); dh.appendChild(document.createTextNode('Highlight differences')); ctl.appendChild(dh);
+    const hl = mk('label'); const hc = document.createElement('input'); hc.type = 'checkbox'; hc.checked = cmpHideEmpty;
+    hl.appendChild(hc); hl.appendChild(document.createTextNode('Hide rows empty on both')); ctl.appendChild(hl);
+    const un = mk('button', 'ghost', 'Unpin'); un.addEventListener('click', () => { pinnedId = null; persist(); render(); });
+    ctl.appendChild(un);
+    const st = mk('span', 'stats'); ctl.appendChild(st);
+    pane.appendChild(ctl);
+    const host = mk('div', 'pieces'); pane.appendChild(host);
+
+    function fill() {
+        host.innerHTML = '';
+        const a = piecesOf(p), b = piecesOf(e);
+        const n = Math.max(a.length, b.length);
+        const t = mk('table', 'pt');
+        const th = mk('thead'); const hr = mk('tr');
+        ['#', 'Pinned', 'Selected'].forEach(h => hr.appendChild(mk('th', null, h)));
+        th.appendChild(hr); t.appendChild(th);
+        const tb = mk('tbody'); let diffs = 0, shown = 0;
+        for (let i = 0; i < n; i++) {
+            const x = a[i] === undefined ? '' : a[i], y = b[i] === undefined ? '' : b[i];
+            if (cmpHideEmpty && x === '' && y === '') continue;
+            shown++;
+            const tr = mk('tr'); tr.appendChild(mk('td', 'n', String(i + 1)));
+            [[x, p], [y, e]].forEach(([val, en], k) => {
+                const td = mk('td', 'v');
+                if (val === '') td.appendChild(mk('span', 'empty', '[empty]')); else td.textContent = shownText(en, val);
+                if (cmpDiff && x !== y && k === 1) td.classList.add('diff');
+                tr.appendChild(td);
+            });
+            if (x !== y) diffs++;
+            tb.appendChild(tr);
+        }
+        t.appendChild(tb); host.appendChild(t);
+        st.textContent = diffs + ' of ' + shown + ' piece' + (shown === 1 ? '' : 's') + ' differ';
+    }
+    dc.addEventListener('change', () => { cmpDiff = dc.checked; fill(); });
+    hc.addEventListener('change', () => { cmpHideEmpty = hc.checked; fill(); });
+    fill();
+    return pane;
+}
+
+// ---------------- actions ----------------
+function select(id) { selectedId = id; persist(); render(); }
+function togglePin(id) { pinnedId = pinnedId === id ? null : id; persist(); render(); }
+function removeEntry(id) {
+    const idx = entries.findIndex(e => e.id === id);
+    if (idx < 0) return;
+    entries.splice(idx, 1);
+    if (pinnedId === id) pinnedId = null;
+    if (selectedId === id) { const next = entries[idx] || entries[idx - 1]; selectedId = next ? next.id : null; revealSel = true; }
+    persist(); render();
+}
+
+function render() {
+    const main = document.getElementById('main');
+    const old = document.getElementById('sideBody');
+    const scroll = old ? old.scrollTop : 0;
+    if (!byId(selectedId)) selectedId = entries.length ? (visibleEntries()[0] || entries[0]).id : null;
+    main.innerHTML = '';
+    main.appendChild(buildSide());
+    const e = byId(selectedId), p = pinnedId ? byId(pinnedId) : null;
+    const detail = mk('div', 'detail');
+    if (p && e && p.id !== e.id) detail.appendChild(isTreeView(p) && isTreeView(e) ? buildTreeCompare(p, e) : buildCompare(p, e));
+    else detail.appendChild(buildDetail(e));
+    main.appendChild(detail);
+    const body = document.getElementById('sideBody');
+    if (body) {
+        body.scrollTop = scroll;
+        if (revealSel) {
+            const row = body.querySelector('[data-id="' + selectedId + '"]');
+            if (row && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
+        }
+    }
+    revealSel = false;
+}
+
+// ---------------- events ----------------
+document.getElementById('searchBox').addEventListener('input', ev => { searchTerm = ev.target.value; render(); });
+document.querySelector('.toolbar').addEventListener('click', ev => {
+    const action = ev.target.closest('[data-action]') && ev.target.closest('[data-action]').dataset.action;
+    if (!action) return;
+    if (action === 'moveToNewWindow') vscode.postMessage({ command: 'moveToNewWindow' });
+    if (action === 'pinTab') vscode.postMessage({ command: 'pinTab' });
+    if (action === 'clearAll') { entries = []; selectedId = null; pinnedId = null; persist(); render(); }
+});
+// Up / Down move through the sidebar (not while typing in a field).
+document.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+    const t = ev.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+    const i = order.indexOf(selectedId);
+    const j = ev.key === 'ArrowDown' ? Math.min(order.length - 1, i + 1) : Math.max(0, i - 1);
+    if (order.length && j !== i && j >= 0) { ev.preventDefault(); selectedId = order[j]; revealSel = true; persist(); render(); }
+});
+
+function makeEntryFromMessage(message) {
+    const en = normalizeEntry({
+        id: Date.now() + '-' + Math.random().toString(36).slice(2),
+        server: message.server, global: message.global, value: message.value, time: message.time,
+        delimiter: '*', customDelim: '', flipped: false, pieceSearch: '', hideEmpty: false,
+        kind: message.kind === 'zw' ? 'zw' : 'value', tree: message.tree
+    });
+    // A zw capture opens on the line that was clicked (its variable / array node), shown open and selected.
+    if (en.kind === 'zw' && Array.isArray(message.selectPath) && message.selectPath.length) {
+        const key = message.selectPath.join(SEP);
+        if (nodeAt(en.tree, key)) revealKey(en, key);
+    }
+    return en;
+}
+
+window.addEventListener('message', event => {
+    const message = event.data;
+    if (message.command === 'addEntry') {
+        const en = makeEntryFromMessage(message);
+        entries.unshift(en);
+        if (kindFilter && !kindMatches(en)) kindFilter = '';   // a new capture is never hidden by the chips
+        selectedId = en.id;                    // the new capture is shown straight away (and compared with the pin, if any)
+        pathKeys(en).forEach(k => openKeys.add(k));
+        revealSel = true;
+        persist(); render();
+    } else if (message.command === 'initEntries') {
+        // Sent once, right after this fresh webview announces itself as 'ready': hydrates from the
+        // extension-side copy of the last known state.
+        applyState(message);
+        persist(); render();
+    } else if (message.command === 'previewState') {
+        document.getElementById('pinTabBtn').style.display = message.isPreview ? '' : 'none';
+    }
+});
+
+render();
+// Tells the extension host this fresh webview is ready to receive 'initEntries' (and any 'addEntry'
+// queued while the panel was still loading) — see showInWebview/wireViewerPanel.
+vscode.postMessage({ command: 'ready' });
+</script>
+</body>
+</html>

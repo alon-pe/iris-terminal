@@ -13,7 +13,9 @@ import { RunLensProvider, RUN_LENS_SELECTOR, RUN_LENS_ENABLED_KEY } from './runL
 import { LongLines, OutputBlock, OutputBlocks, selectPathFor, zwExpression } from './zwCapture';
 import { CmdToken, findCommandTokens, promptOf } from './termTokens';
 import { VNode, vtFromJson, vtFromZw, vtLineValue, vtTopNames } from './valueTree';
-import { Analysis, analyzeSelection, applyAnswers, buildFillParts, ClassContext, classifyAnswer, fillValuesToAnswers, findGlobalKills, flattenForTerminal, GlobalKill, ObjectChoice, objectExpression, parseClassContext, parseIncDefines, Slot } from './sendSelection';
+import { ViewerStore } from './viewerStore';
+import { classLineOf, classOfRoutine, docPath, ErrorLocation, findErrorLocations, intDocName, intLineOf } from './errorLinks';
+import { Analysis, analyzeSelection, applyAnswers, buildFillParts, ClassContext, classifyAnswer, fillValuesToAnswers, findGlobalKills, flattenForTerminal, GlobalKill, hasLegacyBlocks, legacyNotes, ObjectChoice, objectExpression, parseClassContext, parseIncDefines, Slot } from './sendSelection';
 
 let viewerPanel: vscode.WebviewPanel | undefined;
 // True once the currently-open Data Inspector webview's script has announced itself as 'ready'
@@ -40,6 +42,11 @@ const VIEWER_STATE_KEY = 'iris-terminal.globalViewerState';
 interface ViewerState { entries: any[]; kindFilter: '' | 'globals' | 'json'; selectedId: string | null; pinnedId: string | null; open: string[] }
 const EMPTY_VIEWER_STATE: ViewerState = { entries: [], kindFilter: '', selectedId: null, pinnedId: null, open: [] };
 let lastKnownViewerState: ViewerState = { ...EMPTY_VIEWER_STATE };
+// The captures live in a file (see viewerStore.ts); loaded once at startup, the panel waits for it.
+let viewerStore: ViewerStore | undefined;
+let viewerStateLoaded: Promise<void> = Promise.resolve();
+// Setting "floating": the new window is being opened (captures that arrive meanwhile wait in queuedViewerAdds).
+let creatingViewer: Promise<void> | undefined;
 function sanitizeViewerState(raw: any): ViewerState {
     const r = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -88,6 +95,7 @@ export interface IrisSession {
     output: OutputBlocks;       // the last command outputs, so a click on a zw output opens all of it
     longLines: LongLines;       // lines too long for VS Code's links get a short clickable row under them
     pendingInspect?: { cmd: string; token: CmdToken; until: number };   // a zw / w the extension typed, waiting for its output
+    lastDataAt?: number;        // when the server last sent anything (Reconnect asks first if that was just now)
 }
 
 // Keep track of live sessions by their owning vscode.Terminal (not by name/title,
@@ -101,7 +109,9 @@ function getSecretKey(serverId: string, user: string): string {
 export function activate(context: vscode.ExtensionContext) {
 
     extContext = context;
-    lastKnownViewerState = sanitizeViewerState(context.globalState.get<unknown>(VIEWER_STATE_KEY));
+    viewerStore = new ViewerStore(context, VIEWER_STATE_KEY);
+    viewerStateLoaded = viewerStore.load().then(saved => { lastKnownViewerState = sanitizeViewerState(saved); });
+    context.subscriptions.push({ dispose: () => { void viewerStore?.flush(); } });
 
     // --- ENHANCED AUTO-PIN LISTENER ---
     const pinListener = vscode.window.onDidChangeActiveTextEditor(async (editor) => {
@@ -193,6 +203,19 @@ export function activate(context: vscode.ExtensionContext) {
                     data: { inspect: tok, terminal: context.terminal }
                 }));
             }
+            // A runtime error location (<UNDEFINED>zGetData+3^My.App.Cls.1): opens the INT code at that line.
+            // Not on data lines (^g(1)=..., x=...): those keep their Data Inspector link.
+            if (!/^\s*[\^%A-Za-z][^=\s]*=/.test(context.line)) {
+                const errs = findErrorLocations(context.line);
+                if (errs.length) {
+                    return errs.map(e => ({
+                        startIndex: e.start,
+                        length: e.length,
+                        tooltip: `Ctrl+Click to open ${intDocName(e.routine)} at ${e.label}+${e.offset}`,
+                        data: { errorAt: e, terminal: context.terminal }
+                    }));
+                }
+            }
             // Any row of a zw output (or of a JSON written with w x.%ToJSON()) opens that whole output.
             const hit = session.output.findCaptureLine(context.line);
             if (hit) {
@@ -215,6 +238,11 @@ export function activate(context: vscode.ExtensionContext) {
             return [];
         },
         handleTerminalLink: (link: any) => {
+            if (link.data.errorAt) {
+                const session = sessions.get(link.data.terminal);
+                if (session) void openErrorLocation(session, link.data.errorAt);
+                return;
+            }
             if (link.data.longLine !== undefined) {
                 const session = sessions.get(link.data.terminal);
                 const line = session?.longLines.lineForRow(link.data.longLine);
@@ -283,7 +311,26 @@ export function activate(context: vscode.ExtensionContext) {
 
         const session = sessions.get(targetTerminal);
         if (!session) return;
-        reconnectSession(session);
+        if (session.isAlive && session.lastDataAt && Date.now() - session.lastDataAt < 10000) {
+            const ok = await vscode.window.showWarningMessage(
+                `"${targetTerminal.name}" received output in the last few seconds. Reconnect anyway? Its IRIS process (and its variables) ends.`,
+                { modal: true }, 'Reconnect');
+            if (ok !== 'Reconnect') return;
+        }
+        reconnectSession(session, true);
+    });
+
+    // --- DISCONNECT COMMAND: drop a hung connection now instead of waiting for it to time out ---
+    let disconnectDisposable = vscode.commands.registerCommand('iris-terminal.disconnect', async (terminalContext?: any) => {
+        let targetTerminal: vscode.Terminal | undefined;
+        if (terminalContext && terminalContext.terminalId) {
+            targetTerminal = vscode.window.terminals.find(t => (t as any).id === terminalContext.terminalId);
+        }
+        if (!targetTerminal) targetTerminal = vscode.window.activeTerminal;
+        if (!targetTerminal) return;
+        const session = sessions.get(targetTerminal);
+        if (!session) return;
+        disconnectSession(session);
     });
 
     // --- CLEAR A STORED PASSWORD ---
@@ -324,7 +371,7 @@ export function activate(context: vscode.ExtensionContext) {
     // menu) so the webview can hide its pin icon once there's genuinely nothing left to pin.
     const viewerTabsListener = vscode.window.tabGroups.onDidChangeTabs(() => updateViewerPinnedState());
 
-    context.subscriptions.push(disposable, linkProvider, pinListener, switchNamespaceDisposable, reconnectDisposable, clearPasswordDisposable, terminalCloseListener, viewerTabsListener);
+    context.subscriptions.push(disposable, linkProvider, pinListener, switchNamespaceDisposable, reconnectDisposable, disconnectDisposable, clearPasswordDisposable, terminalCloseListener, viewerTabsListener);
     context.subscriptions.push(...registerSendSelectionCommands(context));
 
     // Data Inspector > Open as JSON: read-only documents served from memory.
@@ -661,9 +708,11 @@ async function sendCodeToIris(text: string, cls: ClassContext | undefined, opts:
     const analysis = analyzeSelection(text, cls);
     const kills = findGlobalKills(text);
     const bodyKills = opts.bodyKills ?? [];
+    const legacy = legacyNoteText(text);
 
-    // Nothing to ask (no variables, no object needed) and nothing destructive to point out: send right away.
-    if (analysis.slots.length === 0 && analysis.objectRefs.length === 0 && kills.length === 0 && bodyKills.length === 0) {
+    // Nothing to ask (no variables, no object needed), nothing destructive to point out and nothing in old-style code
+    // to check: send right away.
+    if (analysis.slots.length === 0 && analysis.objectRefs.length === 0 && kills.length === 0 && bodyKills.length === 0 && !legacy.warn) {
         await deliverToIris(session, terminalName, prefix + flattenForTerminal(applyAnswers(text, analysis, {})), run);
         return;
     }
@@ -671,7 +720,7 @@ async function sendCodeToIris(text: string, cls: ClassContext | undefined, opts:
     // Otherwise open the fill-in view. Every field starts empty (= keep the original); only a macro found
     // in a workspace .inc file starts with its value.
     const initial = await macroPrefill(analysis);
-    await openFillIn({ session, terminalName, src: text, analysis, run, prefix, cls, kills, bodyKills }, initial);
+    await openFillIn({ session, terminalName, src: text, analysis, run, prefix, cls, kills, bodyKills, notes: legacy.text || undefined }, initial);
 }
 
 // Starting values for unknown macros: simple `#define Name value` lines found in the workspace's .inc files.
@@ -729,6 +778,16 @@ interface FillInState {
     kills: GlobalKill[];     // kills on globals written in the code (marked in the view)
     bodyKills: KillNote[];   // kills inside the method the code calls (listed only)
     snippetEdit?: { id: string; name: string };   // editing a saved snippet's code (Snippets tab > Edit code)
+    notes?: string;          // old-style code: how it is sent / what to check (shown under the code)
+}
+
+/** The line shown under the code for old-style code: what is rewritten, and what may not run the same on one line. */
+function legacyNoteText(src: string): { text: string; warn: boolean } {
+    const warnings = legacyNotes(src);
+    const parts: string[] = [];
+    if (hasLegacyBlocks(src)) parts.push('Dot blocks and FOR / IF without braces are sent wrapped in { }, so they run the same on one line.');
+    parts.push(...warnings);
+    return { text: parts.join(' '), warn: warnings.length > 0 };
 }
 
 let fillInView: vscode.WebviewView | undefined;
@@ -757,7 +816,7 @@ function postFillInLoad(initial: Record<string, string>, note?: string) {
         initial,
         kills: killNotes(st.kills),
         bodyKills: st.bodyKills,
-        note: note ?? '',
+        note: note ?? st.notes ?? '',
         editOnly: !!st.snippetEdit,
         snippetName: st.snippetEdit?.name ?? '',
         editText: st.snippetEdit ? st.src : '',
@@ -801,7 +860,7 @@ function editedText(msg: any): string {
 // The code changed in edit mode: analyse it again and show it with fields for what it needs now.
 async function reloadFillIn(st: FillInState, src: string, note?: string) {
     const analysis = analyzeSelection(src, st.cls);
-    fillInState = { ...st, src, analysis, kills: findGlobalKills(src) };
+    fillInState = { ...st, src, analysis, kills: findGlobalKills(src), notes: legacyNoteText(src).text || undefined };
     fillInInitial = await macroPrefill(analysis);
     postFillInLoad(fillInInitial, note);
 }
@@ -1493,11 +1552,11 @@ async function ensureViewerTabKept(terminalToRestore: vscode.Terminal | undefine
     updateViewerPinnedState();
 }
 
-function createViewerPanel(): vscode.WebviewPanel {
+function createViewerPanel(column: vscode.ViewColumn = vscode.ViewColumn.Two): vscode.WebviewPanel {
     const panel = vscode.window.createWebviewPanel(
         'globalViewer',          // the view type stays, so a tab and saved captures from before the rename carry over
         'Data Inspector',
-        vscode.ViewColumn.Two,
+        { viewColumn: column, preserveFocus: column === vscode.ViewColumn.Active },
         {
             enableScripts: true,
             retainContextWhenHidden: true
@@ -1523,18 +1582,21 @@ function wireViewerPanel(panel: vscode.WebviewPanel) {
             // user was in, so nothing visibly changes for them beyond the tab losing its italics.
             const terminalToRestore = pendingKeepEditorTerminal;
             pendingKeepEditorTerminal = undefined;
-            panel.reveal(panel.viewColumn ?? vscode.ViewColumn.Two, false);
-            ensureViewerTabKept(terminalToRestore);
+            panel.reveal(undefined, false);
+            void ensureViewerTabKept(terminalToRestore);
             // The fresh webview's script has registered its message listener — safe to hydrate it
-            // now. Send the durable snapshot first, then flush anything that tried to arrive while
-            // this panel was still loading (see showInWebview).
-            viewerPanelReady = true;
-            panel.webview.postMessage({ command: 'initEntries', ...lastKnownViewerState });
-            queuedViewerAdds.forEach(add => panel.webview.postMessage({ command: 'addEntry', ...add }));
-            queuedViewerAdds = [];
+            // now. Send the durable snapshot first (once it has been read from its file), then flush
+            // anything that tried to arrive while this panel was still loading (see showInWebview).
+            void viewerStateLoaded.then(() => {
+                if (viewerPanel !== panel) return;
+                viewerPanelReady = true;
+                panel.webview.postMessage({ command: 'initEntries', ...lastKnownViewerState });
+                queuedViewerAdds.forEach(add => panel.webview.postMessage({ command: 'addEntry', ...add }));
+                queuedViewerAdds = [];
+            });
         } else if (message.command === 'syncState') {
             lastKnownViewerState = sanitizeViewerState(message);
-            if (extContext) extContext.globalState.update(VIEWER_STATE_KEY, lastKnownViewerState);
+            viewerStore?.save(lastKnownViewerState);
         }
     });
     panel.onDidDispose(() => {
@@ -1617,6 +1679,65 @@ function openLineInViewer(terminal: vscode.Terminal | undefined, line: string) {
     showInWebview(terminal?.name || 'IRIS Server', globalName, valuePart, new Date().toLocaleTimeString());
 }
 
+// ---- runtime error locations -------------------------------------------------------------------
+
+/** The isfs address of a document on the terminal's server / namespace: through a workspace folder of that server and
+ *  namespace when there is one (same tabs as when you open it yourself), else read-only straight from the server. */
+function serverDocUri(session: IrisSession, docName: string): vscode.Uri {
+    const ns = (session.lastKnownNS || session.initialNamespace || '').toLowerCase();
+    const folder = (vscode.workspace.workspaceFolders ?? []).find(f => {
+        if (!f.uri.scheme.startsWith('isfs')) return false;
+        const [server, fns] = f.uri.authority.toLowerCase().split(':');
+        const qns = (new URLSearchParams(f.uri.query).get('ns') || '').toLowerCase();
+        return server === session.serverId.toLowerCase() && (fns || qns) === ns;
+    });
+    if (folder) return vscode.Uri.joinPath(folder.uri.with({ query: '' }), docPath(docName));
+    return vscode.Uri.parse(`isfs-readonly://${session.serverId.toLowerCase()}:${ns}/${docPath(docName)}`);
+}
+
+async function revealLine(uri: vscode.Uri, line: number, note?: string) {
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const l = Math.max(0, Math.min(line, doc.lineCount - 1));
+    const editor = await vscode.window.showTextDocument(doc, { preview: false, selection: new vscode.Range(l, 0, l, doc.lineAt(l).text.length) });
+    editor.revealRange(new vscode.Range(l, 0, l, 0), vscode.TextEditorRevealType.InCenter);
+    if (note) vscode.window.setStatusBarMessage(note, 8000);
+}
+
+/** <ERROR>label+offset^routine -> the INT code that ran, at that exact line. When the server does not keep the INT
+ *  (a class compiled without "k"), the class method instead, at the line it most likely is. */
+async function openErrorLocation(session: IrisSession, e: ErrorLocation) {
+    const where = `${e.label}+${e.offset}^${e.routine}`;
+    const intUri = serverDocUri(session, intDocName(e.routine));
+    try {
+        const doc = await vscode.workspace.openTextDocument(intUri);
+        const lines = doc.getText().split(/\r?\n/);
+        const line = intLineOf(lines, e.label, e.offset);
+        if (line < 0) {
+            await revealLine(intUri, 0);
+            vscode.window.showWarningMessage(`IRIS Terminal: label ${e.label} is not in ${intDocName(e.routine)} any more (was it changed and compiled since?).`);
+            return;
+        }
+        await revealLine(intUri, line, `$(debug-stackframe) ${where}`);
+        return;
+    } catch {
+        // no INT on the server: fall back to the class
+    }
+    const cls = classOfRoutine(e.routine);
+    if (cls && e.label) {
+        const clsUri = serverDocUri(session, cls + '.cls');
+        try {
+            const doc = await vscode.workspace.openTextDocument(clsUri);
+            const line = classLineOf(doc.getText().split(/\r?\n/), e.label, e.offset);
+            if (line >= 0) {
+                await revealLine(clsUri, line);
+                vscode.window.showInformationMessage(`IRIS Terminal: ${intDocName(e.routine)} is not kept on the server (the class was compiled without "k"), so this is ${e.label.replace(/^z/, '')}+${e.offset} in the class - most likely the right line, but not certain.`);
+                return;
+            }
+        } catch { /* fall through */ }
+    }
+    vscode.window.showWarningMessage(`IRIS Terminal: could not open ${intDocName(e.routine)} on ${session.serverId} / ${session.lastKnownNS} for ${where}.`);
+}
+
 function longLineLinksEnabled(): boolean {
     return vscode.workspace.getConfiguration('iris-terminal').get<boolean>('longLineLinks', true);
 }
@@ -1658,6 +1779,11 @@ async function openJsonDocument(title: string, text: string) {
 }
 
 function showViewerEntry(add: ViewerAdd) {
+    if (!viewerPanel && viewerOpensFloating()) {
+        queuedViewerAdds.push(add);
+        if (!creatingViewer) creatingViewer = createFloatingViewerPanel().finally(() => { creatingViewer = undefined; });
+        return;
+    }
     if (!viewerPanel) {
         viewerPanel = createViewerPanel();
     }
@@ -1670,7 +1796,29 @@ function showViewerEntry(add: ViewerAdd) {
     } else {
         queuedViewerAdds.push(add);
     }
-    viewerPanel.reveal(vscode.ViewColumn.Two, true);
+    // Wherever it is now (a column you moved it to, or its floating window), it stays there.
+    viewerPanel.reveal(undefined, true);
+}
+
+/** Setting "floating": an empty floating window first, and the panel created right in it - so it never shows in
+ *  column 2 first, and is never moved (moving reloads the page). Focus then goes back to the terminal. */
+async function createFloatingViewerPanel() {
+    const terminal = vscode.window.activeTerminal;
+    let column = vscode.ViewColumn.Two;
+    try {
+        await vscode.commands.executeCommand('workbench.action.newEmptyEditorWindow');
+        column = vscode.ViewColumn.Active;              // the new window's editor area is the active one now
+    } catch {
+        // no floating windows (very old VS Code): next to the editor as usual
+    }
+    const waiting = queuedViewerAdds;                   // createViewerPanel starts a fresh queue: keep what came in
+    viewerPanel = createViewerPanel(column);
+    queuedViewerAdds = waiting.concat(queuedViewerAdds);
+    pendingKeepEditorTerminal = terminal;               // the 'ready' handler pins the tab, then focuses the terminal
+}
+
+function viewerOpensFloating(): boolean {
+    return vscode.workspace.getConfiguration('iris-terminal').get<string>('dataInspector.openIn', 'beside') === 'floating';
 }
 
 function getWebviewContent(cspSource: string) {
@@ -1914,7 +2062,7 @@ function connectSession(session: IrisSession) {
         // A TLS timeout only emits 'timeout', it does not error or close the socket on its own.
         client.on('timeout', () => {
             if (!isCurrent()) return;
-            if (trySSL && !session.isConnected) {
+            if (trySSL && !session.isConnected && sslMode !== 'require') {
                 abandon();
                 connect(false);
             } else if (!session.isConnected) {
@@ -1935,6 +2083,7 @@ function connectSession(session: IrisSession) {
                 }
             }
             session.isConnected = true;
+            session.lastDataAt = Date.now();
 
             // { stream: true } keeps partial multi-byte sequences that land on a chunk
             // boundary (common with Hebrew/UTF-8) until the rest of the bytes arrive.
@@ -1957,7 +2106,9 @@ function connectSession(session: IrisSession) {
                 }
             }
 
-            const lowerStr = str.toLowerCase();
+            // Username / password are only typed while logging in. Once the session is at a prompt, a program that
+            // prints "Password:" must never get the stored password typed into it (nor be taken for a failed login).
+            const lowerStr = session.ready ? '' : str.toLowerCase();
             if (session.user && !session.userSent && (lowerStr.includes('login:') || lowerStr.includes('username:'))) {
                 session.userSent = true;
                 client.write(session.user + '\r\n');
@@ -2023,12 +2174,29 @@ function connectSession(session: IrisSession) {
     }
 }
 
-function reconnectSession(session: IrisSession) {
-    if (session.isAlive) return; // already connected
+/** Closes the connection now (the terminal tab stays; Enter or R reconnects). */
+function disconnectSession(session: IrisSession) {
+    const wasAlive = session.isAlive;
     if (session.client) {
         session.client.removeAllListeners();
         session.client.destroy();
     }
+    session.client = undefined;
+    session.isAlive = false;
+    session.ready = false;
+    session.pendingInspect = undefined;
+    if (wasAlive) session.writeEmitter.fire('\r\n\x1b[33m[Disconnected — press Enter or R to reconnect]\x1b[0m\r\n');
+}
+
+/** force: also when the connection still counts as alive (a hung connection that has not timed out). */
+function reconnectSession(session: IrisSession, force = false) {
+    if (session.isAlive && !force) return; // already connected
+    if (session.client) {
+        session.client.removeAllListeners();
+        session.client.destroy();
+    }
+    session.client = undefined;
+    session.isAlive = false;
     session.writeEmitter.fire('\r\n\x1b[36m[Reconnecting...]\x1b[0m\r\n');
     connectSession(session);
 }

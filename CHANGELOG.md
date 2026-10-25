@@ -4,6 +4,22 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.3.1]
+
+- Fix: with `iris-terminal.dataInspector.openIn` set to `floating`, the Data Inspector showed in column 2 for a moment, then moved to its floating window and lost what it had just opened (moving reloads the page). It now opens straight in a new floating window, with the capture in it, and focus goes back to the terminal.
+
+## [0.3.0]
+
+- New: **runtime errors are links.** Ctrl+Click `<UNDEFINED>zGetData+3^My.App.Cls.1 *x` (or any `label+offset^routine`) in the terminal to open the INT code that ran exactly at that line, on the terminal's server and namespace. Without a kept INT, the class method opens at the line it most likely is.
+- New: **IRIS: Disconnect Terminal** (right-click the terminal tab) drops a hanging connection right away. **IRIS: Reconnect Terminal** now also works while a hanging connection still counts as connected (it used to do nothing then).
+- New: setting `iris-terminal.dataInspector.openIn` - `floating` opens the Data Inspector in its own window. Once open, it stays where it is (a column you moved it to, or its window) instead of being moved back to column 2 on every capture.
+- Fix: **Send to Terminal / Run in Terminal with old-style code.** Joining lines into one changed what braceless `FOR` / `IF` and dot blocks did (`f i=1:1:3 s x=i` + `w x` wrote x three times). They are now rewritten with braces first; a dot block with a `QUIT` becomes `do { } while 0`. A braceless `ELSE`, `$TEST` and labels at the start of a line are pointed out in the Fill-in tab before anything runs. Dot lines (`..w x`) are no longer taken for `..Property` references to fill in.
+- Fix: with `iris-terminal.sslMode` set to `require`, a slow TLS server (no answer within 4 seconds) fell back to unencrypted Telnet. It now fails instead, as `require` says.
+- Fix: the username / password were typed whenever the output said "login:" / "password:", also long after logging in - so a program asking for a password could get yours typed in, or it was taken for a failed login and your saved password deleted. They are only typed while logging in now.
+- Change: the Data Inspector's captures are kept in a file in the extension's storage folder instead of VS Code's global state (which every VS Code window loads at startup). Existing captures move there by themselves.
+- Build: `media/globalViewer.html` and `media/globalWatch.html` (the page sources) are back in the repository, and `scripts/embed-media.js` now stops with an error when one is missing instead of silently keeping an old generated page.
+- Docs: the settings example in the README was missing its closing ``` so the Run in Terminal section showed as code.
+
 ## [0.2.6]
 
 - New: **Open Branch as JSON** in the Data Inspector row menu (**⋯** / right-click) on a branch: opens that branch, formatted, in a read-only JSON editor, like **Open as JSON** above the tree but for the row you clicked, whatever is selected. Not shown on a single value.

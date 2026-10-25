@@ -82,8 +82,10 @@ export function tokenize(src: string): Tok[] {
     const n = src.length;
     let i = 0;
 
+    let parenDepth = 0;               // open ( at this point: a line inside a call's arguments has no dot-block prefix
     const push = (type: TokType, start: number, end: number, extra?: Partial<Tok>) => {
         toks.push({ type, start, end, text: src.slice(start, end), ...extra });
+        if (type === 'p') { if (src[start] === '(') parenDepth++; else if (src[start] === ')' && parenDepth > 0) parenDepth--; }
     };
     const eol = (from: number): number => {
         let k = from;
@@ -93,6 +95,12 @@ export function tokenize(src: string): Tok[] {
     const atLineStart = (pos: number): boolean => {
         let k = pos - 1;
         while (k >= 0 && (src[k] === ' ' || src[k] === '\t')) k--;
+        return k < 0 || src[k] === '\n' || src[k] === '\r';
+    };
+    // only spaces, tabs and dots between the line start and pos
+    const atLineStartOrDots = (pos: number): boolean => {
+        let k = pos - 1;
+        while (k >= 0 && (src[k] === ' ' || src[k] === '\t' || src[k] === '.')) k--;
         return k < 0 || src[k] === '\n' || src[k] === '\r';
     };
     const readIdent = (pos: number): number => {
@@ -134,7 +142,8 @@ export function tokenize(src: string): Tok[] {
     };
     const prevNonSpace = (pos: number): string => {
         let k = pos - 1;
-        while (k >= 0 && (src[k] === ' ' || src[k] === '\t')) k--;
+        // also across a line break: `.out` on the next line of a call's arguments is still by reference
+        while (k >= 0 && (src[k] === ' ' || src[k] === '\t' || (parenDepth > 0 && (src[k] === '\n' || src[k] === '\r')))) k--;
         return k >= 0 ? src[k] : '';
     };
 
@@ -355,6 +364,12 @@ export function tokenize(src: string): Tok[] {
 
         // dots: ..Relative, .byRef, .member after ) ] } "
         if (c === '.') {
+            // the dots at the start of a line are the old dot-block prefix (`. s x=1`, `..w x`), one level each
+            if (parenDepth === 0 && atLineStartOrDots(i)) {
+                push('p', i, i + 1);
+                i++;
+                continue;
+            }
             if (src[i + 1] === '.' && ID_START.test(src[i + 2] || '')) {
                 const e = readDotted(i + 2);
                 push('rel', i, e);
@@ -437,7 +452,13 @@ const NO_ARG_CMDS = new Set(['else', 'try', 'continue', 'finally']);
 // commands that can open a block directly: `else {`, `try {`, `do {`, `for {`, `catch {`
 const BLOCK_CMDS = new Set(['else', 'try', 'do', 'for', 'catch', 'finally']);
 
-interface Stmt { cmd: string | null; post: Tok[]; args: Tok[]; }
+interface Stmt {
+    cmd: string | null; post: Tok[]; args: Tok[];
+    cmdStart: number;        // where the command word (or the expression) starts
+    end: number;             // end of its last token (command, postcondition or argument)
+    block: boolean;          // followed by a `{` block (`if x {`, `for i=1:1:3 {`)
+    line: number;            // logical line (lines joined inside brackets count as one)
+}
 
 const isSig = (t: Tok) => t.type !== 'ws' && t.type !== 'comment';
 const isP = (t: Tok | undefined, ch: string) => t !== undefined && t.type === 'p' && t.text === ch;
@@ -458,8 +479,9 @@ function splitStatements(toks: Tok[]): Stmt[] {
     let justCmd = false;
     let lastWsLen = 0;
 
-    const startStmt = (cmd: string | null) => {
-        cur = { cmd, post: [], args: [] };
+    let line = 0;
+    const startStmt = (cmd: string | null, t: Tok) => {
+        cur = { cmd, post: [], args: [], cmdStart: t.start, end: t.end, block: false, line };
         stmts.push(cur);
     };
     const argsEmpty = (s: Stmt) => s.args.every(a => a.type === 'ws');
@@ -473,6 +495,7 @@ function splitStatements(toks: Tok[]): Stmt[] {
             justCmd = false;
             if (depth === 0 && t.nl) {
                 atStart = true; afterOperand = false; cur = null; inPost = false; lastWsLen = 0;
+                line++;
                 continue;
             }
             if (depth === 0) inPost = false;
@@ -490,18 +513,18 @@ function splitStatements(toks: Tok[]): Stmt[] {
             if (isP(t, '}')) { if (stack[stack.length - 1] === '{block') stack.pop(); continue; }
             if (isP(t, '{')) { stack.push('{block'); continue; }
             if (cmdName) {
-                startStmt(cmdName);
+                startStmt(cmdName, t);
                 atStart = false; afterOperand = false; justCmd = true; lastWsLen = 0;
                 continue;
             }
-            startStmt(null);
+            startStmt(null, t);
             atStart = false; afterOperand = false;
             // fall through: this token is the first part of an expression statement
         } else if (cur && cmdName && depth === 0) {
             const c = cur as Stmt;
             const noArgs = c.cmd !== null && argsEmpty(c) && !inPost && (NO_ARG_CMDS.has(c.cmd) || lastWsLen >= 2);
             if (afterOperand || noArgs) {
-                startStmt(cmdName);
+                startStmt(cmdName, t);
                 afterOperand = false; justCmd = true; lastWsLen = 0;
                 continue;
             }
@@ -511,7 +534,7 @@ function splitStatements(toks: Tok[]): Stmt[] {
         if (!c) continue;
 
         // postcondition: `cmd:expr`
-        if (wasJustCmd && isP(t, ':') && c.cmd !== null) { inPost = true; continue; }
+        if (wasJustCmd && isP(t, ':') && c.cmd !== null) { inPost = true; c.end = t.end; continue; }
 
         const target = inPost ? c.post : c.args;
         let consumed = false;
@@ -532,6 +555,7 @@ function splitStatements(toks: Tok[]): Stmt[] {
                     const blockStart = depth === 0 &&
                         (afterOperand || (c.cmd !== null && BLOCK_CMDS.has(c.cmd) && argsEmpty(c)));
                     if (blockStart) {
+                        c.block = true;
                         stack.push('{block');
                         cur = null; atStart = true; afterOperand = false; inPost = false;
                         consumed = true;
@@ -558,7 +582,7 @@ function splitStatements(toks: Tok[]): Stmt[] {
         } else {
             afterOperand = true;
         }
-        if (!consumed) target.push(t);
+        if (!consumed) { target.push(t); c.end = t.end; }
     }
     return stmts;
 }
@@ -1178,9 +1202,233 @@ export function fillValuesToAnswers(analysis: Analysis, values: Record<string, s
 // Flatten to one terminal line
 // ---------------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------------
+// Old line-scoped code -> braces, so it can be joined into one line
+// ---------------------------------------------------------------------------------------------
+//
+// A braceless FOR / IF covers the rest of its own line, and the old dot syntax (`D` at the end of a line, then
+// lines starting with `.`) only works line by line. Joined into one terminal line, all of that would change
+// meaning (`f i=1:1:3 s x=i` + `w x` would write x three times). So before joining:
+//
+//   for i=1:1:3 set x=i          ->  for i=1:1:3 { set x=i }
+//   if x>2 write x               ->  if x>2 { write x }
+//   f i=1:1:3 D                  ->  f i=1:1:3 {
+//   .s x=i                           s x=i
+//   .if x>2 D                        if x>2 {
+//   ..w x,!                          w x,! } }
+//
+// A dot block that has a QUIT in it becomes `do { ... } while 0`: QUIT then leaves just that block, as it did.
+// What cannot be converted safely is only reported (legacyNotes): a braceless ELSE and $TEST read the result of
+// an earlier IF, and a label at the start of a line cannot be typed at the prompt.
+
+const DOT_PREFIX = /^([ \t]*)((?:\.[ \t]*)+)/;
+
+interface Insert { at: number; text: string; order: number }
+
+function dotLevels(src: string): { lines: string[]; levels: number[] } {
+    const lines = src.split('\n');
+    // lines that start inside a call's ( ) continue its arguments: `.out` there is a by-reference argument
+    const inParens = new Set<number>();
+    let depth = 0, line = 0;
+    for (const t of tokenize(src)) {
+        if (t.type === 'p') { if (t.text === '(') depth++; else if (t.text === ')' && depth > 0) depth--; }
+        if (t.type === 'ws' || t.type === 'comment') {
+            for (const ch of t.text) if (ch === '\n') { line++; if (depth > 0) inParens.add(line); }
+        } else if (t.text.includes('\n')) {
+            for (const ch of t.text) if (ch === '\n') { line++; if (depth > 0) inParens.add(line); }
+        }
+    }
+    const levels = lines.map((l, i) => {
+        if (inParens.has(i)) return 0;
+        const m = DOT_PREFIX.exec(l);
+        return m ? (m[2].match(/\./g) || []).length : 0;
+    });
+    return { lines, levels };
+}
+
+/** A line's text without its dot-block prefix (lines inside a call's ( ) are kept as they are). */
+function stripDots(lines: string[], levels: number[]): string[] {
+    return lines.map((l, i) => levels[i] > 0 ? l.replace(DOT_PREFIX, (_m, ind: string) => ind) : l);
+}
+
+/** The code with dot blocks and line-scoped FOR / IF turned into braces (still on several lines). */
+export function convertLegacyBlocks(src: string): string { return analyzeLegacy(src).text; }
+
+const MID_LINE_DO_NOTE = 'A DO with a dot block is followed by more FOR / IF / DO on the same line; that line is sent as it is. Check it, or use Edit.';
+
+function analyzeLegacy(src: string): { text: string; notes: string[] } {
+    const notes: string[] = [];
+    const { lines: rawLines, levels } = dotLevels(src.replace(/\r\n?/g, '\n'));
+    // drop the dots, keep the indentation in front of them
+    const lines = stripDots(rawLines, levels);
+    const text = lines.join('\n');
+    const lineStart: number[] = [];
+    { let o = 0; for (const l of lines) { lineStart.push(o); o += l.length + 1; } }
+    const lineOf = (pos: number) => { let lo = 0, hi = lineStart.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStart[mid] <= pos) lo = mid; else hi = mid - 1; } return lo; };
+
+    const toks = tokenize(text);
+    const stmts = splitStatements(toks);
+    if (stmts.length === 0) return { text, notes };
+    const sig = toks.filter(isSig);
+    // end of the code on a physical line (before a trailing comment)
+    const physEnd = (phys: number) => { let e = -1; for (const t of sig) if (lineOf(t.start) === phys) e = Math.max(e, t.end); return e; };
+    // the line a `{` block that starts after `pos` closes on
+    const blockCloseLine = (pos: number): number => {
+        let depth = 0;
+        for (const t of sig) {
+            if (t.start < pos || t.type !== 'p') continue;
+            if (t.text === '{') depth++;
+            else if (t.text === '}') { depth--; if (depth === 0) return lineOf(t.start); }
+        }
+        return lineOf(pos);
+    };
+
+    // statements per logical line, and where each logical line's code ends (before a trailing comment)
+    const byLine = new Map<number, Stmt[]>();
+    for (const s of stmts) { const a = byLine.get(s.line) ?? []; a.push(s); byLine.set(s.line, a); }
+    const logicalEnd = (ln: number) => Math.max(...(byLine.get(ln) ?? []).map(s => s.end));
+    // the physical line a logical line ends on
+    const lastPhysical = (ln: number) => lineOf(logicalEnd(ln));
+
+    const inserts: Insert[] = [];
+    const removes: { start: number; end: number }[] = [];
+
+    // 1) dot blocks: an argument-less DO that ends a line, followed by lines one dot deeper
+    interface DotBlock { doStmt: Stmt; endLine: number; level: number; useWhile: boolean; post: string; rest: Stmt[] }
+    const blocks = new Map<Stmt, DotBlock>();
+    for (const [ln, list] of byLine) {
+        const k = list.findIndex(s => s.cmd === 'do' && !s.block && !s.args.some(isSig));
+        if (k < 0) continue;
+        const last = list[k];
+        const rest = list.slice(k + 1);
+        // code after the DO on the same line runs after the block: it is moved there, unless it opens scopes itself
+        if (rest.some(s => s.cmd === 'for' || s.cmd === 'if' || s.cmd === 'else' || s.cmd === 'do')) { notes.push(MID_LINE_DO_NOTE); continue; }
+        const phys = lastPhysical(ln);
+        const level = levels[phys];
+        let end = phys;
+        for (let j = phys + 1; j < lines.length; j++) {
+            if (lines[j].trim() === '' && levels[j] === 0) { continue; }
+            if (levels[j] > level) end = j; else break;
+        }
+        if (end === phys) continue;                                 // no dot lines below: leave it
+        // a QUIT on the block's own level ends only the block: needs `do { } while 0`
+        let useWhile = false;
+        for (const s of stmts) {
+            const l = lineOf(s.cmdStart);
+            if (l > phys && l <= end && levels[l] === level + 1 && s.cmd === 'quit') { useWhile = true; break; }
+        }
+        const post = last.post.length ? text.slice(last.post[0].start, last.post[last.post.length - 1].end) : '';
+        blocks.set(last, { doStmt: last, endLine: end, level, useWhile, post, rest });
+    }
+
+    // where a logical line's scope ends: its own end, or the end of the dot block it opens
+    const scopeEnd = (ln: number): { at: number; level: number } => {
+        const list = byLine.get(ln) ?? [];
+        const b = list.map(s => blocks.get(s)).find(x => x);
+        const phys = lastPhysical(ln);
+        if (!b) {
+            // the line ends by opening a { } block that goes on below: the scope runs to the line where it closes
+            const lastStmt = list[list.length - 1];
+            if (lastStmt && lastStmt.block) {
+                const closeLine = blockCloseLine(lastStmt.end);
+                if (closeLine > phys) return { at: physEnd(closeLine), level: levels[phys] };
+            }
+            return { at: logicalEnd(ln), level: levels[phys] };
+        }
+        const endLn = stmts.filter(s => lineOf(s.cmdStart) <= b.endLine).reduce((m, s) => Math.max(m, s.line), ln);
+        if (endLn === ln) return { at: logicalEnd(ln), level: levels[phys] };
+        return { at: scopeEnd(endLn).at, level: levels[phys] };
+    };
+
+    for (const [ln, list] of byLine) {
+        const scope = scopeEnd(ln);
+        const lvl = scope.level;
+        let mergedInto: Stmt | undefined;                           // a FOR / IF whose only content is the dot block
+        for (let k = 0; k < list.length; k++) {
+            const s = list[k];
+            if ((s.cmd === 'for' || s.cmd === 'if') && !s.block && k < list.length - 1) {
+                inserts.push({ at: s.end, text: ' {', order: 0 });
+                inserts.push({ at: scope.at, text: ' }', order: lvl * 10 });
+                const rest = list.slice(k + 1);
+                if (rest.length === 1 && blocks.has(rest[0]) && !blocks.get(rest[0])!.useWhile && !blocks.get(rest[0])!.post) mergedInto = rest[0];
+            }
+        }
+        const b = list.map(s => blocks.get(s)).find(x => x);
+        if (!b) continue;
+        const last = b.doStmt;
+        if (mergedInto === last) {
+            // `f i=1:1:3 D` -> `f i=1:1:3 {`: the FOR's braces hold the block, the D goes
+            let from = last.cmdStart;
+            while (from > 0 && (text[from - 1] === ' ' || text[from - 1] === '\t')) from--;
+            removes.push({ start: from, end: last.end });
+            continue;
+        }
+        const open = b.post ? (b.useWhile ? `if ${b.post} { do {` : `if ${b.post} {`) : (b.useWhile ? 'do {' : '{');
+        const close = b.useWhile ? (b.post ? ' } while 0 }' : ' } while 0') : ' }';
+        removes.push({ start: last.cmdStart, end: last.end });
+        inserts.push({ at: last.cmdStart, text: open, order: 0 });
+        inserts.push({ at: scope.at, text: close, order: lvl * 10 + 5 });
+        if (b.rest.length) {
+            // `i x D  w "after"` + `.w "in"`: the rest of the line runs after the block, inside the line's IF / FOR
+            const from = last.end;
+            const to = logicalEnd(ln);
+            removes.push({ start: from, end: to });
+            inserts.push({ at: scope.at, text: '  ' + text.slice(from, to).trim(), order: lvl * 10 + 3 });
+        }
+    }
+
+    if (!inserts.length && !removes.length) return { text, notes };
+    // Applied from the end of the text backwards. At the same place, an op applied later lands in front of the
+    // earlier ones: removals go first, then lower orders, so deeper blocks (higher order) close first in the text.
+    type Op = { at: number; end: number; text: string; order: number };
+    const ops: Op[] = [
+        ...removes.map(r => ({ at: r.start, end: r.end, text: '', order: -1000 })),
+        ...inserts.map(i => ({ at: i.at, end: i.at, text: i.text, order: i.order }))
+    ];
+    ops.sort((a, b) => b.at - a.at || a.order - b.order);
+    let out = text;
+    for (const op of ops) out = out.slice(0, op.at) + op.text + out.slice(op.end);
+    return { text: out, notes };
+}
+
+/** What may not run the same way once joined into one line (shown in the Fill-in tab before anything runs). */
+export function legacyNotes(src: string): string[] {
+    const notes: string[] = [...new Set(analyzeLegacy(src).notes)];
+    const text = src.replace(/\r\n?/g, '\n');
+    const stmts = splitStatements(tokenize(text));
+    if (stmts.some(s => s.cmd === 'else' && !s.block)) {
+        notes.push('An ELSE without braces uses the result ($TEST) of an earlier IF. Check it still does what you mean on one line.');
+    }
+    if (tokenize(text).some(t => t.type === 'skip' && /^\$t(est)?$/i.test(t.text))) {
+        notes.push('The code reads $TEST. Joined into one line, $TEST may come from a different IF than before.');
+    }
+    const labels: string[] = [];
+    for (const line of text.split('\n')) {
+        const m = /^([%A-Za-z][A-Za-z0-9]*)(\(|[ \t]|$)/.exec(line);
+        if (!m) continue;
+        const word = m[1];
+        if (COMMANDS[word.toLowerCase()] && m[2] !== '(') continue;        // a command at column 1 (selection started mid-line)
+        labels.push(word);
+    }
+    if (labels.length) {
+        notes.push(`${labels.length === 1 ? 'The label ' + labels[0] + ' starts a line' : 'Labels (' + labels.slice(0, 3).join(', ') + ') start lines'}: a label cannot be typed at the prompt. Use Edit to remove it, or Run in Terminal on the label instead.`);
+    }
+    return notes;
+}
+
+/** True when convertLegacyBlocks changes anything (old-style code that is rewritten before it is sent). */
+export function hasLegacyBlocks(src: string): boolean {
+    const norm = src.replace(/\r\n?/g, '\n');
+    const dl = dotLevels(norm);
+    const plain = stripDots(dl.lines, dl.levels).join('\n');
+    return convertLegacyBlocks(norm) !== plain || plain !== norm;
+}
+
 // Comments are removed, line breaks become two spaces (valid between any two ObjectScript statements,
-// including argument-less ones), so nothing can execute before the user presses Enter.
+// including argument-less ones), so nothing can execute before the user presses Enter. Old line-scoped code
+// (braceless FOR / IF, dot blocks) is first rewritten with braces so it means the same on one line.
 export function flattenForTerminal(src: string): string {
+    src = convertLegacyBlocks(src);
     let out = '';
     let pendingBreak = false;
     for (const t of tokenize(src)) {
