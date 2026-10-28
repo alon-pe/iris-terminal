@@ -126,7 +126,18 @@ f i=1:1:3 D           ->   f i=1:1:3 {  s x=i  if x>2 {  w x,! } }
 ..w x,!
 ```
 
-A dot block with a `QUIT` in it becomes `do { ... } while 0`, so `QUIT` leaves just that block, as before. What cannot be rewritten safely is pointed out in the *Fill in variables* tab before anything runs: an `ELSE` without braces or `$TEST` (they depend on an earlier `IF`), and a label at the start of a line.
+A `QUIT` in a dot block leaves just that block. Under a `FOR` that means "next iteration", so it becomes `CONTINUE`:
+
+```objectscript
+f i=1:1:5 d           ->   f i=1:1:5 {  set x=i+1  if x>10 { continue }  if x>3 {  w x,! } }
+.set x=i+1
+.if x>10 quit
+.if x>3 d
+..w x,!
+```
+
+Where there is no loop to continue (a dot block under an `IF`, or one with loops of its own), the block becomes
+`do { ... } while 0` - a loop that runs once - so its `QUIT` still leaves only the block. What cannot be rewritten safely is pointed out in the *Fill in variables* tab before anything runs: an `ELSE` without braces or `$TEST` (they depend on an earlier `IF`), and a label at the start of a line.
 
 **Edit the code.** **✎ Edit** turns the code into a text box, with what you have filled in so far already in it. Enter adds a line (it is all flattened to one line when sent), **Run** or **Ctrl+Enter** runs it, **Esc** drops the edits and goes back to the fields. **✎ Done** goes back to the fields for the edited code; Run does the same when your edit added a variable that needs a value, so nothing is sent half filled in. **Ctrl+Enter** runs from the fields too.
 

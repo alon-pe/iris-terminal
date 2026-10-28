@@ -4,6 +4,12 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.3.2]
+
+- Change: a `QUIT` in a dot block under a `FOR` (`f i=1:1:5 d` + `.if x>10 quit`) now becomes `CONTINUE` inside the FOR's braces (`f i=1:1:5 { ... if x>10 { continue } ... }`) instead of wrapping the block in `do { ... } while 0`. Same meaning, reads like code written with braces. `do { } while 0` is still used where there is no loop to continue (a dot block under an `IF`).
+- Fix: a `QUIT` that ends a FOR on its own line inside a dot block (`.f j=1:1:3 q:j>2  w j`) no longer made the whole block a `do { } while 0`.
+- Fix: a dot block under a plain `D` with no FOR / IF in front (`w 1 d` + `.w 2`) became bare braces `{ ... }`; its lines now simply follow.
+
 ## [0.3.1]
 
 - Fix: with `iris-terminal.dataInspector.openIn` set to `floating`, the Data Inspector showed in column 2 for a moment, then moved to its floating window and lost what it had just opened (moving reloads the page). It now opens straight in a new floating window, with the capture in it, and focus goes back to the terminal.

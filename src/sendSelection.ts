@@ -1217,7 +1217,9 @@ export function fillValuesToAnswers(analysis: Analysis, values: Record<string, s
 //   .if x>2 D                        if x>2 {
 //   ..w x,!                          w x,! } }
 //
-// A dot block that has a QUIT in it becomes `do { ... } while 0`: QUIT then leaves just that block, as it did.
+// A QUIT in a dot block leaves just that block. Under a FOR (`f i=1:1:5 d` + `.q:x>3`) that is "go on with the next
+// i", so it becomes CONTINUE inside the FOR's braces. Anywhere else (under an IF, or when the block has loops of its
+// own) the block becomes `do { ... } while 0`, a loop that runs once, so its QUIT still leaves only the block.
 // What cannot be converted safely is only reported (legacyNotes): a braceless ELSE and $TEST read the result of
 // an earlier IF, and a label at the start of a line cannot be typed at the prompt.
 
@@ -1294,7 +1296,7 @@ function analyzeLegacy(src: string): { text: string; notes: string[] } {
     const removes: { start: number; end: number }[] = [];
 
     // 1) dot blocks: an argument-less DO that ends a line, followed by lines one dot deeper
-    interface DotBlock { doStmt: Stmt; endLine: number; level: number; useWhile: boolean; post: string; rest: Stmt[] }
+    interface DotBlock { doStmt: Stmt; endLine: number; level: number; useWhile: boolean; post: string; rest: Stmt[]; quits: Stmt[]; continueOk: boolean }
     const blocks = new Map<Stmt, DotBlock>();
     for (const [ln, list] of byLine) {
         const k = list.findIndex(s => s.cmd === 'do' && !s.block && !s.args.some(isSig));
@@ -1312,13 +1314,15 @@ function analyzeLegacy(src: string): { text: string; notes: string[] } {
         }
         if (end === phys) continue;                                 // no dot lines below: leave it
         // a QUIT on the block's own level ends only the block: needs `do { } while 0`
-        let useWhile = false;
-        for (const s of stmts) {
-            const l = lineOf(s.cmdStart);
-            if (l > phys && l <= end && levels[l] === level + 1 && s.cmd === 'quit') { useWhile = true; break; }
-        }
+        const inBlock = stmts.filter(s => { const l = lineOf(s.cmdStart); return l > phys && l <= end && levels[l] === level + 1; });
+        // the block's own QUITs: not one after a FOR / WHILE on its line (`.f j=1:1:3 q:j>2` ends that loop)
+        const isLoop = (s: Stmt) => s.cmd === 'for' || s.cmd === 'while' || (s.cmd === 'do' && s.block);
+        const quits = inBlock.filter(q => q.cmd === 'quit' && !(byLine.get(q.line) ?? []).some(s => s.end <= q.cmdStart && isLoop(s)));
+        const useWhile = quits.length > 0;
+        // CONTINUE can stand for them only if the block has no braced loop of its own (a QUIT could be inside it)
+        const continueOk = quits.every(q => !q.args.some(isSig)) && !inBlock.some(s => isLoop(s) && s.block);
         const post = last.post.length ? text.slice(last.post[0].start, last.post[last.post.length - 1].end) : '';
-        blocks.set(last, { doStmt: last, endLine: end, level, useWhile, post, rest });
+        blocks.set(last, { doStmt: last, endLine: end, level, useWhile, post, rest, quits, continueOk });
     }
 
     // where a logical line's scope ends: its own end, or the end of the dot block it opens
@@ -1343,14 +1347,22 @@ function analyzeLegacy(src: string): { text: string; notes: string[] } {
     for (const [ln, list] of byLine) {
         const scope = scopeEnd(ln);
         const lvl = scope.level;
-        let mergedInto: Stmt | undefined;                           // a FOR / IF whose only content is the dot block
+        let mergedInto: Stmt | undefined;                           // a FOR / IF whose braces hold the dot block
+        let asContinue = false;                                     // ... a FOR: the block's QUITs become CONTINUE
         for (let k = 0; k < list.length; k++) {
             const s = list[k];
             if ((s.cmd === 'for' || s.cmd === 'if') && !s.block && k < list.length - 1) {
                 inserts.push({ at: s.end, text: ' {', order: 0 });
                 inserts.push({ at: scope.at, text: ' }', order: lvl * 10 });
+                if (mergedInto) continue;
+                // the line ends with the DO, and nothing between this FOR / IF and it opens a scope of its own
                 const rest = list.slice(k + 1);
-                if (rest.length === 1 && blocks.has(rest[0]) && !blocks.get(rest[0])!.useWhile && !blocks.get(rest[0])!.post) mergedInto = rest[0];
+                const d = rest[rest.length - 1];
+                const b = d && blocks.get(d);
+                if (!b || b.post || b.rest.length) continue;
+                if (rest.slice(0, -1).some(x => x.cmd === 'for' || x.cmd === 'if' || x.cmd === 'else' || x.cmd === 'do')) continue;
+                if (!b.useWhile) mergedInto = d;
+                else if (s.cmd === 'for' && b.continueOk) { mergedInto = d; asContinue = true; }
             }
         }
         const b = list.map(s => blocks.get(s)).find(x => x);
@@ -1361,10 +1373,18 @@ function analyzeLegacy(src: string): { text: string; notes: string[] } {
             let from = last.cmdStart;
             while (from > 0 && (text[from - 1] === ' ' || text[from - 1] === '\t')) from--;
             removes.push({ start: from, end: last.end });
+            if (asContinue) {
+                for (const q of b.quits) {
+                    const word = /^[A-Za-z]+/.exec(text.slice(q.cmdStart))![0];
+                    removes.push({ start: q.cmdStart, end: q.cmdStart + word.length });
+                    inserts.push({ at: q.cmdStart, text: 'continue', order: -1 });
+                }
+            }
             continue;
         }
-        const open = b.post ? (b.useWhile ? `if ${b.post} { do {` : `if ${b.post} {`) : (b.useWhile ? 'do {' : '{');
-        const close = b.useWhile ? (b.post ? ' } while 0 }' : ' } while 0') : ' }';
+        // a block with no QUIT and no condition runs straight through: its lines simply follow (no braces)
+        const open = b.post ? (b.useWhile ? `if ${b.post} { do {` : `if ${b.post} {`) : (b.useWhile ? 'do {' : '');
+        const close = b.useWhile ? (b.post ? ' } while 0 }' : ' } while 0') : (b.post ? ' }' : '');
         removes.push({ start: last.cmdStart, end: last.end });
         inserts.push({ at: last.cmdStart, text: open, order: 0 });
         inserts.push({ at: scope.at, text: close, order: lvl * 10 + 5 });
