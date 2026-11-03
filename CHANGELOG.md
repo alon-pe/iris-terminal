@@ -4,6 +4,12 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.2]
+
+- Fix: on servers whose lock list names the owner column `Pid` (instead of `ProcessClient`), the owner process was not recognized: **Remove all for process** was disabled ("The owner is not a local process") and OS user was empty.
+- New: a **Routine** column on the Locks page (where the owner process is, e.g. `+25^%ZWMESMANL`), when the server gives it; it can be searched too.
+- Fix: the System column no longer shows "0" for local locks.
+
 ## [0.4.1]
 
 - New: **Switch user...** on the Locks page: sign in as the server's own user, a user you signed in with there before, or another one (username and password). The page reconnects as that user and remembers the choice for the server; a typed password is kept in memory until VS Code closes. If a password is rejected (for example one that rotates), it asks for the current one right away and connects again.

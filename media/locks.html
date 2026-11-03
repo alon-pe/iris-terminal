@@ -143,7 +143,7 @@ tr.block td:first-child{box-shadow:inset 3px 0 0 var(--error)}
 
   const COLS = [
     { k: 'owner', label: 'Owner' }, { k: 'osUser', label: 'OS user' }, { k: 'mode', label: 'Mode' },
-    { k: 'reference', label: 'Reference' }, { k: 'directory', label: 'Database' }, { k: 'system', label: 'System' }
+    { k: 'reference', label: 'Reference' }, { k: 'routine', label: 'Routine' }, { k: 'directory', label: 'Database' }, { k: 'system', label: 'System' }
   ];
   const saved = vscode.getState() || {};
   let searchIn = Array.isArray(saved.searchIn) ? saved.searchIn.filter(k => COLS.some(c => c.k === k)) : COLS.map(c => c.k);

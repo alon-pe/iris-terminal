@@ -14,6 +14,7 @@ export interface LockRow {
     osUser: string;
     user: string;           // IRIS user of the owner process
     mode: string;           // LockZA, Exclusive, WaitLockZAExact ...
+    routine: string;        // where the owner is (RoutineInfo, e.g. +25^%ZWMESMANL), when the server gives it
     reference: string;      // ^Queue("All")
     directory: string;      // the database directory
     system: string;         // remote system, if any
@@ -37,7 +38,7 @@ export function buildListLocksProgram(id: number): string {
         `i 'zwst { s zwqn="List",zwr=##class(%ResultSet).%New("%SYS.LockQuery:List"),zwst=zwr.Execute() } ` +
         `i 'zwst { s zwu=$system.Status.GetErrorText(zwst) ${enc('zwu')}w ${marker(id, 'X|')}_zwe } else { ` +
         `w "@Q|"_zwqn s zwn=zwr.GetColumnCount(),zwpi=0,zwo="@H" k zwpc ` +
-        `f zwj=1:1:zwn { s zwu=zwr.GetColumnName(zwj) i 'zwpi,($zcvt(zwu,"L")["process")||($zcvt(zwu,"L")="owner") { s zwpi=zwj } ${addField('zwu')}} ` +
+        `f zwj=1:1:zwn { s zwu=zwr.GetColumnName(zwj) s zwlc=$zcvt(zwu,"L") i 'zwpi,(zwlc="pid")||(zwlc="owner")||(zwlc["processclient") { s zwpi=zwj } ${addField('zwu')}} ` +
         `w zwo_"|@OSUser|@User|@PID" ` +
         `f { q:'zwr.Next()  s zwo="@R" f zwj=1:1:zwn { s zwu=zwr.GetData(zwj) ${addField('zwu')}} ` +
         // who owns it: OS user and IRIS user of the owner process (looked up once per process)
@@ -96,14 +97,15 @@ export function parseLockList(payload: string, id: number, encoding: string): Lo
         const reference = pick(raw, 'Reference', 'FullReference', 'LockString');
         const removable = raw['Removable'] === undefined ? true : !/^(0|no|false)?$/i.test(raw['Removable'].trim());
         return {
-            owner: pick(raw, 'ProcessClient', 'Owner'),
+            owner: pick(raw, 'Pid', 'ProcessClient', 'Owner', 'PidInternal'),
             // the PID the server side read from the owner column; else the digits the owner starts with
-            pid: /^\d+$/.test(raw['@PID'] ?? '') ? raw['@PID'] : ((/^\s*\*?\s*(\d+)/.exec(pick(raw, 'ProcessClient', 'Owner')) ?? [])[1] ?? ''),
+            pid: /^\d+$/.test(raw['@PID'] ?? '') ? raw['@PID'] : ((/^\s*\*?\s*(\d+)/.exec(pick(raw, 'Pid', 'ProcessClient', 'Owner', 'PidInternal')) ?? [])[1] ?? ''),
+            routine: pick(raw, 'RoutineInfo'),
             osUser: raw['@OSUser'] ?? '', user: raw['@User'] ?? '',
             mode: pick(raw, 'ModeCount', 'Mode'),
             reference,
             directory: pick(raw, 'Directory', 'Sfn'),
-            system: pick(raw, 'System', 'RemoteOwner'),
+            system: raw['System'] ?? '',
             removable,
             key: delId || reference, keyType: delId ? 1 : 0,
             raw

@@ -78,7 +78,7 @@ A bottom-panel tab (**IRIS: Open Global Watch**) that watches globals on a serve
 Locks page, without leaving VS Code. Pick the server (the active terminal's or editor's server is offered first); a
 hidden session logs in to it the way Global Watch does, and the tab opens.
 
-- **The grid:** Owner (process), OS user, Mode, Reference, Database, System. Click a column title to sort.
+- **The grid:** Owner (process), OS user, Mode, Reference, Routine (where the owner process is), Database, System. Click a column title to sort.
   A process **waiting** for a lock is marked yellow ("waiting for 11132"); the process **holding** that lock is
   marked red ("blocking 1").
 - **Remove** / **Remove all for process** on each row (also on right-click, with Copy reference / Copy PID).
