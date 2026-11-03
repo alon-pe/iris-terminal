@@ -20,6 +20,11 @@ export interface LocksDeps {
 
 const ENCODING_KEY = 'iris-terminal.globalWatchEncoding:';     // shared with Global Watch: asked once per server
 const PREFS_KEY = 'iris-terminal.locks:';
+const USER_KEY = 'iris-terminal.locksUser:';          // the user chosen last for a server ('' = the server's own)
+const USERS_KEY = 'iris-terminal.locksUsers:';        // other users signed in with there before
+/** Passwords of "another user" logins: in memory only, until VS Code closes. */
+const typedPasswords = new Map<string, string>();
+const pwKey = (serverId: string, user: string) => `${serverId}|${user}`.toLowerCase();
 
 interface LogLine { time: string; kind: 'in' | 'out' | 'ok' | 'err'; text: string }
 const now = () => new Date().toLocaleTimeString([], { hour12: false });
@@ -40,7 +45,10 @@ class LocksTab {
     private err = '';
     private user = '';
     private pass = '';
-    private passSource: 'settings' | 'secret' | 'manual' | 'none' = 'none';
+    private passSource: 'settings' | 'secret' | 'manual' | 'memory' | 'none' = 'none';
+    /** Signed in as another user than the server's own (undefined = the server's username from settings). */
+    private altUser?: string;
+    private shownColumns = false;
     private auto = false;
     private secs = 10;
     private timer?: NodeJS.Timeout;
@@ -57,6 +65,7 @@ class LocksTab {
         const prefs = ctx.globalState.get<{ auto?: boolean; secs?: number }>(PREFS_KEY + serverId) ?? {};
         this.auto = !!prefs.auto;
         this.secs = Math.min(3600, Math.max(1, Math.floor(Number(prefs.secs)) || 10));
+        this.altUser = ctx.globalState.get<string>(USER_KEY + serverId) || undefined;
         this.panel = vscode.window.createWebviewPanel('iris-terminal.locks', `Locks · ${label}`, vscode.ViewColumn.Active,
             { enableScripts: true, retainContextWhenHidden: true });
         const nonce = crypto.randomBytes(16).toString('hex');
@@ -69,7 +78,7 @@ class LocksTab {
     private post(m: any) { if (this.ready) void this.panel.webview.postMessage(m); else this.queue.push(m); }
     private pushState() {
         this.post({ type: 'state', state: {
-            server: this.label, user: this.user, status: this.status, err: this.err, auto: this.auto, secs: this.secs,
+            server: this.label, user: this.user, other: !!this.altUser, status: this.status, err: this.err, auto: this.auto, secs: this.secs,
             nextAt: this.nextAt, refreshing: this.refreshing, updated: this.updated, query: this.query
         } });
     }
@@ -102,6 +111,7 @@ class LocksTab {
                 vscode.window.setStatusBarMessage('$(check) Copied', 1500);
                 return;
             case 'reconnect': await this.connect(); return;
+            case 'switchUser': await this.switchUser(); return;
             case 'close': this.panel.dispose(); return;          // ends the session too (onDidDispose)
         }
     }
@@ -109,10 +119,21 @@ class LocksTab {
     // ---- session -------------------------------------------------------------------------------
     /** Password: settings.json, then Secret Storage, then ask once (same order the terminal and Global Watch use). */
     private async credentials(): Promise<void> {
+        if (this.altUser) {
+            // another user: the password typed for it this VS Code session, else ask
+            this.user = this.altUser;
+            const known = typedPasswords.get(pwKey(this.serverId, this.user));
+            if (known) { this.pass = known; this.passSource = 'memory'; return; }
+            const entered = await vscode.window.showInputBox({ prompt: `Password for ${this.user}@${this.serverId} (Manage Locks)`, password: true, ignoreFocusOut: true });
+            if (!entered) throw new Error('No password entered');
+            typedPasswords.set(pwKey(this.serverId, this.user), entered);
+            this.pass = entered; this.passSource = 'memory';
+            return;
+        }
         const entry = serverList()[this.serverId];
         this.user = entry?.username || this.user || '';
         if (entry?.password) { this.pass = entry.password; this.passSource = 'settings'; return; }
-        if (this.pass) return;
+        if (this.pass && this.passSource !== 'memory') return;
         if (!this.user) { this.passSource = 'none'; return; }
         const key = this.deps.getSecretKey(this.serverId, this.user);
         const stored = (await this.ctx.secrets.get(key)) || '';
@@ -124,10 +145,39 @@ class LocksTab {
         if (remember === 'Yes') { await this.ctx.secrets.store(key, entered); this.passSource = 'secret'; }
     }
 
-    async connect() {
+    /** Switch user... on the page: the server's own user, one signed in with before, or another one. Reconnects. */
+    private async switchUser() {
+        const entry = serverList()[this.serverId];
+        const own: string = entry?.username || '';
+        const used = (this.ctx.globalState.get<string[]>(USERS_KEY + this.serverId) ?? []).filter(u => u.toLowerCase() !== own.toLowerCase());
+        type Item = vscode.QuickPickItem & { user?: string; other?: boolean };
+        const cur = this.altUser;
+        const items: Item[] = [{ label: `$(server) ${own || 'the server user'}`, description: "the server's user" + (!cur ? ' \u00b7 current' : ''), user: undefined }];
+        for (const u of used) items.push({ label: `$(account) ${u}`, description: 'signed in with before' + (cur === u ? ' \u00b7 current' : ''), user: u });
+        items.push({ label: '$(add) Sign in as another user...', other: true });
+        const pick = await vscode.window.showQuickPick(items, { title: `Manage Locks - ${this.label}`, placeHolder: 'Sign in as which user?' });
+        if (!pick) return;
+        let user = pick.user;
+        if (pick.other) {
+            user = (await vscode.window.showInputBox({ prompt: `Username on ${this.serverId}`, ignoreFocusOut: true, validateInput: v => v.trim() ? undefined : 'Enter a username' }))?.trim();
+            if (!user) return;
+            const pw = await vscode.window.showInputBox({ prompt: `Password for ${user}@${this.serverId}`, password: true, ignoreFocusOut: true });
+            if (!pw) return;
+            typedPasswords.set(pwKey(this.serverId, user), pw);
+        }
+        if (user && own && user.toLowerCase() === own.toLowerCase()) user = undefined;     // that is the server's own user
+        if (user) await this.ctx.globalState.update(USERS_KEY + this.serverId, [user, ...used.filter(u => u.toLowerCase() !== user!.toLowerCase())].slice(0, 10));
+        this.altUser = user;
+        await this.ctx.globalState.update(USER_KEY + this.serverId, user ?? '');
+        this.pass = '';
+        this.log('in', `> switch user to ${user ?? own ?? '(server user)'}`);
+        await this.connect();
+    }
+
+    async connect(retried = false) {
         this.drop();
         const gen = ++this.gen;
-        this.status = 'connecting'; this.err = '';
+        this.status = 'connecting'; this.err = ''; this.shownColumns = false;
         this.pushState();
         let client: WatchClient | undefined;
         try {
@@ -162,6 +212,21 @@ class LocksTab {
             this.client = undefined;
             this.status = 'disconnected';
             let msg: string = e?.message || String(e);
+            // a rejected password that was typed (it may have changed - some rotate every few hours): ask again now
+            if (/^Login failed/.test(msg) && !retried && (this.passSource === 'memory' || this.passSource === 'manual' || this.passSource === 'secret')) {
+                if (this.passSource === 'secret') await this.ctx.secrets.delete(this.deps.getSecretKey(this.serverId, this.user));
+                typedPasswords.delete(pwKey(this.serverId, this.user));
+                this.pass = '';
+                this.log('err', `  the password of ${this.user} was rejected`);
+                const pw = await vscode.window.showInputBox({ prompt: `The password of ${this.user}@${this.serverId} was rejected. Enter the current one`, password: true, ignoreFocusOut: true });
+                if (pw && gen === this.gen) {
+                    if (this.altUser) typedPasswords.set(pwKey(this.serverId, this.user), pw);
+                    this.pass = pw;
+                    this.passSource = this.altUser ? 'memory' : 'manual';
+                    await this.connect(true);
+                    return;
+                }
+            }
             if (/^Login failed/.test(msg) && this.passSource === 'secret') {
                 await this.ctx.secrets.delete(this.deps.getSecretKey(this.serverId, this.user));
                 this.pass = '';
@@ -212,6 +277,12 @@ class LocksTab {
                     this.log('err', '  ' + list.error);
                     this.post({ type: 'locks', rows: [], error: 'Could not read the lock table: ' + list.error });
                     return undefined;
+                }
+                if (!this.shownColumns) {
+                    // once per connection: what the server's query returned, as it returned it (to see what is in Owner)
+                    this.shownColumns = true;
+                    this.log('out', `  columns (${list.query}): ${list.columns.join(', ')}`);
+                    if (list.rows[0]) this.log('out', '  first row: ' + list.columns.map(c => `${c}=${JSON.stringify(list.rows[0].raw[c] ?? '')}`).join(', '));
                 }
                 this.rows = list.rows;
                 this.query = list.query;

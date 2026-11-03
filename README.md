@@ -91,6 +91,11 @@ hidden session logs in to it the way Global Watch does, and the tab opens.
 - **Session pane** (bottom, read only): what the hidden session ran and what came back; **Show raw terminal text**
   shows the session's exact text.
 - **Close session** ends the hidden session and closes the tab; closing the tab does the same.
+- **Switch user...** (next to "connected as"): the server's own user, a user you signed in with there before, or
+  **Sign in as another user...**. The page reconnects as that user; the choice is remembered for the server, a typed
+  password only until VS Code closes. A rejected password is asked for again right away.
+- **Remove** removes that one lock (the row); **Remove all for process** removes every lock the process holds (all its
+  rows) - the Portal's "Remove" and "Remove all locks for process". The process is not told and keeps running.
 
 The locks are read in `%SYS` with the same query the Portal uses (`%SYS.LockQuery:WebList`, or `:List` on servers
 without it) and removed with `SYS.Lock.DeleteOneLock` / `DeleteAllLocks`, as your login - it needs the same rights

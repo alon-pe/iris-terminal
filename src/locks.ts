@@ -37,14 +37,14 @@ export function buildListLocksProgram(id: number): string {
         `i 'zwst { s zwqn="List",zwr=##class(%ResultSet).%New("%SYS.LockQuery:List"),zwst=zwr.Execute() } ` +
         `i 'zwst { s zwu=$system.Status.GetErrorText(zwst) ${enc('zwu')}w ${marker(id, 'X|')}_zwe } else { ` +
         `w "@Q|"_zwqn s zwn=zwr.GetColumnCount(),zwpi=0,zwo="@H" k zwpc ` +
-        `f zwj=1:1:zwn { s zwu=zwr.GetColumnName(zwj) i (zwu="ProcessClient")||(zwu="Owner") { s zwpi=zwj } ${addField('zwu')}} ` +
-        `w zwo_"|@OSUser|@User" ` +
+        `f zwj=1:1:zwn { s zwu=zwr.GetColumnName(zwj) i 'zwpi,($zcvt(zwu,"L")["process")||($zcvt(zwu,"L")="owner") { s zwpi=zwj } ${addField('zwu')}} ` +
+        `w zwo_"|@OSUser|@User|@PID" ` +
         `f { q:'zwr.Next()  s zwo="@R" f zwj=1:1:zwn { s zwu=zwr.GetData(zwj) ${addField('zwu')}} ` +
         // who owns it: OS user and IRIS user of the owner process (looked up once per process)
         `s zwpid=$s(zwpi:+zwr.GetData(zwpi),1:0),zwu="",zwv="" ` +
         `i zwpid>0 { i '$d(zwpc(zwpid)) { s zwpc(zwpid)="" try { s zwpo=##class(%SYS.ProcessQuery).%OpenId(zwpid) i $isobject(zwpo) { s zwpc(zwpid)=$lb(zwpo.OSUserName,zwpo.UserName) } } catch { s zwpo="" } } ` +
         `s zwl=zwpc(zwpid) i zwl'="" { s zwu=$lg(zwl,1),zwv=$lg(zwl,2) } } ` +
-        `${addField('zwu')}s zwu=zwv ${addField('zwu')}w zwo } ` +
+        `${addField('zwu')}s zwu=zwv ${addField('zwu')}w zwo_"|"_$s(zwpid>0:zwpid,1:"") } ` +
         `w ${marker(id, 'E|')} } `;
     return inSys(id, body);
 }
@@ -97,7 +97,8 @@ export function parseLockList(payload: string, id: number, encoding: string): Lo
         const removable = raw['Removable'] === undefined ? true : !/^(0|no|false)?$/i.test(raw['Removable'].trim());
         return {
             owner: pick(raw, 'ProcessClient', 'Owner'),
-            pid: (/^\s*(\d+)/.exec(pick(raw, 'ProcessClient', 'Owner')) ?? [])[1] ?? '',
+            // the PID the server side read from the owner column; else the digits the owner starts with
+            pid: /^\d+$/.test(raw['@PID'] ?? '') ? raw['@PID'] : ((/^\s*\*?\s*(\d+)/.exec(pick(raw, 'ProcessClient', 'Owner')) ?? [])[1] ?? ''),
             osUser: raw['@OSUser'] ?? '', user: raw['@User'] ?? '',
             mode: pick(raw, 'ModeCount', 'Mode'),
             reference,

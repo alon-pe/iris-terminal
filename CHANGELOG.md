@@ -4,6 +4,11 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.1]
+
+- New: **Switch user...** on the Locks page: sign in as the server's own user, a user you signed in with there before, or another one (username and password). The page reconnects as that user and remembers the choice for the server; a typed password is kept in memory until VS Code closes. If a password is rejected (for example one that rotates), it asks for the current one right away and connects again.
+- Change: the process id of a lock is read on the server side too, so **Remove all for process** is offered whenever the owner is a process. The session pane shows the columns and the first row the server returned, as they came back.
+
 ## [0.4.0]
 
 - New: **IRIS: Manage Locks** - a server's lock table in an editor tab, over its own hidden session (like Global Watch): Owner, OS user, Mode, Reference, Database, System; waiting locks and the processes blocking them are marked. **Remove** and **Remove all for process** (with a second click to confirm), then a short message says what was removed. Search across all columns or chosen ones, Refresh, Auto-refresh every N seconds (10 by default; Refresh restarts the count), and a read-only pane with what the session ran. **Close session** (or closing the tab) ends the session.
