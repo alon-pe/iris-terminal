@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP}} 'unsafe-inline'; script-src 'nonce-{{NONCE}}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Locks</title>
+<style>
+:root{
+  --bg:var(--vscode-editor-background,#1e1e1e);
+  --fg:var(--vscode-foreground,#ccc);
+  --dim:var(--vscode-descriptionForeground,#8a8a8a);
+  --bd:var(--vscode-panel-border,rgba(128,128,128,.35));
+  --widget:var(--vscode-editorWidget-background,#252526);
+  --in-bg:var(--vscode-input-background,#313131);
+  --in-fg:var(--vscode-input-foreground,#ccc);
+  --in-bd:var(--vscode-input-border,transparent);
+  --btn:var(--vscode-button-background,#0e639c);
+  --btn-fg:var(--vscode-button-foreground,#fff);
+  --btn-h:var(--vscode-button-hoverBackground,#1177bb);
+  --btn2:var(--vscode-button-secondaryBackground,#3a3d41);
+  --btn2-fg:var(--vscode-button-secondaryForeground,#fff);
+  --btn2-h:var(--vscode-button-secondaryHoverBackground,#45494e);
+  --hover:var(--vscode-list-hoverBackground,#2a2d2e);
+  --focus:var(--vscode-focusBorder,#007fd4);
+  --link:var(--vscode-textLink-foreground,#3794ff);
+  --warn:var(--vscode-editorWarning-foreground,#cca700);
+  --error:var(--vscode-errorForeground,#f48771);
+  --ok:var(--vscode-testing-iconPassed,#3fb950);
+  --mono:var(--vscode-editor-font-family,Consolas,monospace);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,sans-serif);display:flex;flex-direction:column;overflow:hidden}
+.top{flex:none;padding:8px 12px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.title{font-weight:600;font-size:14px}
+.status{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block;flex:none}
+.dot.connected{background:var(--ok)} .dot.connecting{background:var(--warn)} .dot.disconnected{background:var(--error)}
+.spacer{flex:1}
+.dim{font-size:12px;color:var(--dim)}
+button{font:inherit;font-size:12px;padding:3px 10px;border:1px solid transparent;border-radius:2px;cursor:pointer;color:var(--btn2-fg);background:var(--btn2)}
+button:hover{background:var(--btn2-h)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{color:var(--btn-fg);background:var(--btn)} button.primary:hover{background:var(--btn-h)}
+button.armed{background:#8b2020;color:#fff}
+input[type=text],input[type=number]{font:inherit;font-size:12px;color:var(--in-fg);background:var(--in-bg);border:1px solid var(--in-bd);border-radius:2px;padding:3px 6px;outline:none}
+input:focus{border-color:var(--focus)}
+#q{width:260px}
+#secs{width:56px}
+.sw{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;font-size:12px}
+.sw i{width:30px;height:16px;border-radius:9px;background:#666;position:relative;transition:.15s;flex:none}
+.sw i:after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#eee;transition:.15s}
+.sw.on i{background:#0e8a3e}.sw.on i:after{left:16px}
+.sw.dis{opacity:.45;pointer-events:none}
+.dd{position:relative}
+.ddmenu{position:absolute;top:26px;left:0;z-index:10;background:var(--widget);border:1px solid var(--bd);border-radius:4px;box-shadow:0 2px 8px var(--vscode-widget-shadow,rgba(0,0,0,.5));padding:6px 10px;min-width:180px}
+.ddmenu label{display:flex;gap:6px;align-items:center;padding:2px 0;cursor:pointer;white-space:nowrap}
+.ddmenu .links{font-size:11px;margin-top:4px}
+.ddmenu .links a,.links a{color:var(--link);text-decoration:none;cursor:pointer}
+.msg{padding:14px 12px;color:var(--dim)}
+.msg.err{color:var(--error);white-space:pre-wrap}
+.grid{flex:1;min-height:0;overflow:auto}
+table{border-collapse:separate;border-spacing:0;width:100%;font-family:var(--mono);font-size:var(--vscode-editor-font-size,12px)}
+th,td{padding:3px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;z-index:1;background:var(--widget);font-family:var(--vscode-font-family,sans-serif);font-weight:600;cursor:pointer;user-select:none}
+th.noact{cursor:default}
+th .arr{opacity:.7;margin-left:3px}
+tr:hover td{background:var(--hover)}
+td.pid{color:var(--link)}
+td.db{color:var(--dim)}
+td.act{text-align:right;font-family:var(--vscode-font-family,sans-serif)}
+td.act button{padding:1px 8px;font-size:11px;margin-left:4px}
+tr.wait td{background:rgba(204,167,0,.10)}
+tr.wait td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+tr.block td:first-child{box-shadow:inset 3px 0 0 var(--error)}
+.badge{font-family:var(--vscode-font-family,sans-serif);font-size:10px;padding:0 6px;border-radius:8px;margin-left:6px}
+.badge.w{background:rgba(204,167,0,.25);color:var(--warn)}
+.badge.b{background:rgba(241,76,76,.22);color:var(--error)}
+.log{flex:none;height:150px;border-top:1px solid var(--bd);display:flex;flex-direction:column;background:var(--vscode-terminal-background,var(--bg))}
+.log.min{height:auto}
+.loghead{display:flex;align-items:center;gap:8px;padding:2px 12px;font-size:11px;color:var(--dim);border-bottom:1px solid var(--bd)}
+.loghead label{display:flex;align-items:center;gap:4px;cursor:pointer}
+.loghead button{font-size:11px;padding:0 8px}
+.logbody{flex:1;overflow:auto;padding:4px 12px;font-family:var(--mono);font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-all;user-select:text}
+.l-in{color:var(--vscode-debugTokenExpression-name,#9cdcfe)} .l-ok{color:var(--ok)} .l-err{color:var(--error)} .l-out{color:var(--fg)} .l-t{color:var(--dim)}
+.toasts{position:fixed;right:16px;bottom:166px;display:flex;flex-direction:column;gap:6px;z-index:30;align-items:flex-end}
+.toast{padding:7px 12px;border-radius:4px;font-size:12px;box-shadow:0 2px 10px rgba(0,0,0,.45);max-width:520px;transition:opacity .4s}
+.toast.ok{background:#1e3a1e;border:1px solid #2f6f2f;color:#cfe9cf}
+.toast.err{background:#4a1d1d;border:1px solid #8b3131;color:#f6cccc}
+.toast.warn{background:#4a3d12;border:1px solid #8a6d1a;color:#f3e2b0}
+.menu{position:fixed;z-index:40;min-width:200px;padding:4px 0;font-size:12px;background:var(--vscode-menu-background,var(--widget));color:var(--vscode-menu-foreground,var(--fg));border:1px solid var(--vscode-menu-border,var(--bd));border-radius:4px;box-shadow:0 2px 8px var(--vscode-widget-shadow,rgba(0,0,0,.4))}
+.menu div{padding:4px 14px;cursor:pointer;white-space:nowrap}
+.menu div:hover{background:var(--vscode-menu-selectionBackground,var(--vscode-list-activeSelectionBackground));color:var(--vscode-menu-selectionForeground,inherit)}
+.menu .sep{height:1px;padding:0;margin:4px 0;background:var(--bd);cursor:default}
+.menu .dis{opacity:.45;pointer-events:none}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="row">
+    <span class="title">Locks</span>
+    <span class="status"><span class="dot" id="dot"></span><span id="where"></span></span>
+    <span class="spacer"></span>
+    <button class="primary" id="refresh" title="Read the lock table again (also restarts the auto-refresh count)">&#10227; Refresh</button>
+    <label class="sw" id="sw" title="Re-read the lock table on a timer"><i></i><span>Auto-refresh</span></label>
+    <span class="dim">every <input type="number" id="secs" min="1" max="3600" value="10"> sec</span>
+    <span class="dim" id="cd"></span>
+    <button id="reconnect" hidden>Reconnect</button>
+    <button id="close" title="End the hidden session and close this tab">Close session</button>
+  </div>
+  <div class="row">
+    <input type="text" id="q" placeholder="Search locks..." spellcheck="false">
+    <span class="dd"><button id="inBtn">Search in: all columns &#9662;</button><div class="ddmenu" id="inMenu" hidden></div></span>
+    <span class="dim" id="count"></span>
+    <span class="spacer"></span>
+    <span class="dim" id="updated"></span>
+  </div>
+</div>
+<div class="msg" id="msg">Connecting...</div>
+<div class="grid" id="grid"></div>
+<div class="log" id="log">
+  <div class="loghead">
+    <span id="logTitle">Session (read only)</span>
+    <span class="spacer"></span>
+    <label title="The exact text of the hidden session (the code is typed in short pieces)"><input type="checkbox" id="raw"> Show raw terminal text</label>
+    <button id="clearLog">Clear</button>
+    <button id="hideLog" title="Hide / show this pane">&#9662;</button>
+  </div>
+  <div class="logbody" id="logBody"></div>
+</div>
+<div class="toasts" id="toasts"></div>
+<script nonce="{{NONCE}}">
+(function () {
+  'use strict';
+  const vscode = acquireVsCodeApi();
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const send = m => vscode.postMessage(m);
+
+  const COLS = [
+    { k: 'owner', label: 'Owner' }, { k: 'osUser', label: 'OS user' }, { k: 'mode', label: 'Mode' },
+    { k: 'reference', label: 'Reference' }, { k: 'directory', label: 'Database' }, { k: 'system', label: 'System' }
+  ];
+  const saved = vscode.getState() || {};
+  let searchIn = Array.isArray(saved.searchIn) ? saved.searchIn.filter(k => COLS.some(c => c.k === k)) : COLS.map(c => c.k);
+  if (!searchIn.length) searchIn = COLS.map(c => c.k);
+  let sortKey = saved.sortKey || '', sortDir = saved.sortDir || 1;
+  let logHidden = !!saved.logHidden, showRaw = false;
+  let st = {}, rows = [], q = '';
+  let logLines = [], rawText = '';
+  const keep = () => vscode.setState({ searchIn, sortKey, sortDir, logHidden });
+
+  // ---------------------------------------------------------------- state / top bar ----
+  function drawState() {
+    $('dot').className = 'dot ' + (st.status || '');
+    const who = (st.server || '') + (st.user ? ' · ' + (st.status === 'connected' ? 'connected as ' : '') + st.user : '');
+    $('where').textContent = st.status === 'connecting' ? (st.server || '') + ' · connecting…' :
+      st.status === 'disconnected' ? (st.server || '') + ' · disconnected' + (st.err ? ': ' + st.err : '') : who;
+    const on = st.status === 'connected';
+    $('refresh').disabled = !on || st.refreshing;
+    $('sw').className = 'sw' + (st.auto ? ' on' : '') + (on ? '' : ' dis');
+    if (document.activeElement !== $('secs')) $('secs').value = st.secs || 10;
+    $('reconnect').hidden = st.status !== 'disconnected';
+    $('updated').textContent = st.updated ? 'updated ' + st.updated + (st.query ? ' · ' + st.query : '') : '';
+    $('logTitle').textContent = 'Session (read only) · hidden terminal on ' + (st.server || '') + (st.user ? ' as ' + st.user : '');
+    tick();
+    if (st.status === 'disconnected' && !rows.length) { $('msg').hidden = false; $('msg').className = 'msg err'; $('msg').textContent = st.err ? 'Not connected: ' + st.err : 'Not connected.'; }
+    if (st.status === 'connecting' && !rows.length) { $('msg').hidden = false; $('msg').className = 'msg'; $('msg').textContent = 'Connecting…'; }
+  }
+  function tick() {
+    const c = $('cd');
+    if (st.refreshing) c.textContent = 'refreshing…';
+    else if (!st.auto || st.status !== 'connected') c.textContent = '';
+    else if (st.nextAt) c.textContent = 'next in ' + Math.max(0, Math.ceil((st.nextAt - Date.now()) / 1000)) + 's';
+    else c.textContent = '';
+  }
+  setInterval(tick, 500);
+
+  // ---------------------------------------------------------------- grid ----
+  function holders() {
+    // which locks have processes waiting for them: same reference and database, held (not waiting) by another process
+    const waits = rows.filter(r => /wait/i.test(r.mode));
+    const info = new Map();
+    rows.forEach((r, i) => {
+      if (/wait/i.test(r.mode)) return;
+      const w = waits.filter(x => x.reference === r.reference && x.directory === r.directory && x.owner !== r.owner);
+      if (w.length) info.set(i, w.length);
+    });
+    return info;
+  }
+  function visible() {
+    let list = rows.map((r, i) => ({ r, i }));
+    if (q) {
+      const t = q.toLowerCase();
+      list = list.filter(x => searchIn.some(k => String(x.r[k] || '').toLowerCase().includes(t)));
+    }
+    if (sortKey) {
+      list.sort((a, b) => {
+        const va = a.r[sortKey] || '', vb = b.r[sortKey] || '';
+        if (/^\d+$/.test(va) && /^\d+$/.test(vb)) return (Number(va) - Number(vb)) * sortDir;
+        return String(va).localeCompare(String(vb)) * sortDir;
+      });
+    }
+    return list;
+  }
+  function draw() {
+    const grid = $('grid');
+    grid.textContent = '';
+    if (!rows.length) {
+      $('count').textContent = '';
+      if (st.status === 'connected' && st.updated) { $('msg').hidden = false; $('msg').className = 'msg'; $('msg').textContent = 'No locks.'; }
+      return;
+    }
+    $('msg').hidden = true;
+    const hold = holders();
+    const list = visible();
+    $('count').textContent = (list.length !== rows.length ? list.length + ' of ' : '') + rows.length + ' lock' + (rows.length === 1 ? '' : 's');
+    const table = el('table');
+    const hr = el('tr');
+    for (const c of COLS) {
+      const th = el('th', '', c.label);
+      th.dataset.k = c.k;
+      if (sortKey === c.k) th.appendChild(el('span', 'arr', sortDir > 0 ? '▲' : '▼'));
+      hr.appendChild(th);
+    }
+    hr.appendChild(el('th', 'noact'));
+    const thead = el('thead'); thead.appendChild(hr); table.appendChild(thead);
+    const tb = el('tbody');
+    for (const { r, i } of list) {
+      const tr = el('tr');
+      tr.dataset.i = String(i);
+      const waiting = /wait/i.test(r.mode);
+      if (waiting) tr.className = 'wait'; else if (hold.has(i)) tr.className = 'block';
+      for (const c of COLS) {
+        const td = el('td', c.k === 'owner' ? 'pid' : c.k === 'directory' ? 'db' : '', r[c.k] || '');
+        td.dir = 'auto';
+        if (c.k === 'mode' && waiting) {
+          const h = rows.find(x => !/wait/i.test(x.mode) && x.reference === r.reference && x.directory === r.directory && x.owner !== r.owner);
+          td.appendChild(el('span', 'badge w', h ? 'waiting for ' + h.owner : 'waiting'));
+        }
+        if (c.k === 'reference' && hold.has(i)) td.appendChild(el('span', 'badge b', 'blocking ' + hold.get(i)));
+        if (c.k === 'owner' && r.user) td.title = 'IRIS user: ' + r.user;
+        tr.appendChild(td);
+      }
+      const act = el('td', 'act');
+      const b1 = el('button', '', 'Remove'); b1.dataset.act = 'remove';
+      const b2 = el('button', '', 'Remove all for process'); b2.dataset.act = 'removeAll';
+      if (!r.removable) { b1.disabled = true; b1.title = 'The server says this lock cannot be removed'; }
+      if (!r.pid) { b2.disabled = true; b2.title = 'The owner is not a local process'; }
+      act.append(b1, b2);
+      tr.appendChild(act);
+      tb.appendChild(tr);
+    }
+    table.appendChild(tb);
+    grid.appendChild(table);
+  }
+
+  // Remove buttons ask once more: the first click arms the button for 3 seconds
+  let armed = null, armTimer = 0;
+  function disarm() { if (armed) { armed.btn.classList.remove('armed'); armed.btn.textContent = armed.text; armed = null; } clearTimeout(armTimer); }
+  function arm(btn, run) {
+    if (armed && armed.btn === btn) { const a = armed; disarm(); a.run(); return; }
+    disarm();
+    armed = { btn, text: btn.textContent, run };
+    btn.classList.add('armed');
+    btn.textContent = 'Click again to ' + (btn.dataset.act === 'remove' ? 'remove' : 'remove all');
+    armTimer = setTimeout(disarm, 3000);
+  }
+  const doRemove = r => send({ type: 'remove', lock: r });
+  const doRemoveAll = r => send({ type: 'removeAll', pid: r.pid });
+
+  $('grid').addEventListener('click', e => {
+    const th = e.target.closest('th');
+    if (th && th.dataset.k) {
+      if (sortKey === th.dataset.k) sortDir = -sortDir; else { sortKey = th.dataset.k; sortDir = 1; }
+      keep(); draw(); return;
+    }
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const r = rows[Number(b.closest('tr').dataset.i)];
+    if (!r) return;
+    arm(b, () => b.dataset.act === 'remove' ? doRemove(r) : doRemoveAll(r));
+  });
+
+  // right-click a row
+  let menu = null;
+  const closeMenu = () => { if (menu) { menu.remove(); menu = null; } };
+  $('grid').addEventListener('contextmenu', e => {
+    const tr = e.target.closest('tbody tr');
+    if (!tr) return;
+    e.preventDefault();
+    closeMenu(); disarm();
+    const r = rows[Number(tr.dataset.i)];
+    menu = el('div', 'menu');
+    const item = (text, run, disabled) => { const d = el('div', disabled ? 'dis' : '', text); d.addEventListener('click', () => { closeMenu(); run(); }); menu.appendChild(d); };
+    const pidOk = !!r.pid;
+    item('Remove lock ' + (r.reference.length > 40 ? r.reference.slice(0, 39) + '…' : r.reference), () => doRemove(r), !r.removable);
+    item('Remove all locks of process ' + (r.pid || r.owner), () => doRemoveAll(r), !pidOk);
+    menu.appendChild(el('div', 'sep'));
+    item('Copy reference', () => send({ type: 'copy', text: r.reference }));
+    item('Copy PID', () => send({ type: 'copy', text: r.pid }), !pidOk);
+    item('Search for this reference', () => { $('q').value = r.reference; q = r.reference; draw(); });
+    document.body.appendChild(menu);
+    const rc = menu.getBoundingClientRect();
+    menu.style.left = Math.min(e.clientX, innerWidth - rc.width - 4) + 'px';
+    menu.style.top = Math.min(e.clientY, innerHeight - rc.height - 4) + 'px';
+  });
+  document.addEventListener('mousedown', e => {
+    if (menu && !menu.contains(e.target)) closeMenu();
+    if (!$('inMenu').hidden && !e.target.closest('.dd')) $('inMenu').hidden = true;
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); disarm(); $('inMenu').hidden = true; } });
+
+  // ---------------------------------------------------------------- search ----
+  let qt = 0;
+  $('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim(); draw(); }, 150); });
+  function drawSearchIn() {
+    const all = searchIn.length === COLS.length;
+    $('inBtn').textContent = 'Search in: ' + (all ? 'all columns' : COLS.filter(c => searchIn.includes(c.k)).map(c => c.label).join(', ')) + ' ▾';
+    const m = $('inMenu');
+    m.textContent = '';
+    for (const c of COLS) {
+      const lab = el('label');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = searchIn.includes(c.k);
+      cb.addEventListener('change', () => {
+        searchIn = cb.checked ? COLS.map(x => x.k).filter(k => k === c.k || searchIn.includes(k)) : searchIn.filter(k => k !== c.k);
+        if (!searchIn.length) searchIn = [c.k], cb.checked = true;       // at least one column
+        keep(); drawSearchIn(); draw();
+      });
+      lab.append(cb, document.createTextNode(c.label));
+      m.appendChild(lab);
+    }
+    const links = el('div', 'links');
+    const a = el('a', '', 'All'); a.addEventListener('click', () => { searchIn = COLS.map(c => c.k); keep(); drawSearchIn(); draw(); });
+    links.append(a);
+    m.appendChild(links);
+  }
+  $('inBtn').addEventListener('click', () => { $('inMenu').hidden = !$('inMenu').hidden; });
+
+  // ---------------------------------------------------------------- toolbar ----
+  $('refresh').addEventListener('click', () => send({ type: 'refresh' }));
+  $('sw').addEventListener('click', () => send({ type: 'setAuto', auto: !st.auto }));
+  $('secs').addEventListener('change', e => send({ type: 'setSecs', secs: Number(e.target.value) }));
+  $('close').addEventListener('click', () => send({ type: 'close' }));
+  $('reconnect').addEventListener('click', () => send({ type: 'reconnect' }));
+
+  // ---------------------------------------------------------------- toasts ----
+  function toast(kind, text) {
+    const t = el('div', 'toast ' + kind, (kind === 'ok' ? '✓ ' : kind === 'err' ? '✕ ' : '! ') + text);
+    $('toasts').appendChild(t);
+    const ms = kind === 'err' ? 7000 : 3500;
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 450); }, ms);
+    t.addEventListener('click', () => t.remove());
+  }
+
+  // ---------------------------------------------------------------- session pane ----
+  const MAX_LOG = 400, MAX_RAW = 60000;
+  function drawLog() {
+    const body = $('logBody');
+    const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 4;
+    body.textContent = '';
+    if (showRaw) body.textContent = rawText;
+    else for (const l of logLines) {
+      const line = el('div');
+      line.append(el('span', 'l-t', l.time + ' '), el('span', 'l-' + l.kind, l.text));
+      body.appendChild(line);
+    }
+    if (atEnd) body.scrollTop = body.scrollHeight;
+  }
+  function setLogHidden(h) {
+    logHidden = h; keep();
+    $('log').classList.toggle('min', h);
+    $('logBody').hidden = h;
+    $('hideLog').innerHTML = h ? '&#9652;' : '&#9662;';
+    $('toasts').style.bottom = h ? '40px' : '166px';
+  }
+  $('raw').addEventListener('change', e => { showRaw = e.target.checked; drawLog(); const b = $('logBody'); b.scrollTop = b.scrollHeight; });
+  $('clearLog').addEventListener('click', () => { logLines = []; rawText = ''; drawLog(); });
+  $('hideLog').addEventListener('click', () => setLogHidden(!logHidden));
+
+  // ---------------------------------------------------------------- messages ----
+  window.addEventListener('message', ev => {
+    const m = ev.data;
+    if (!m) return;
+    if (m.type === 'state') { st = m.state; drawState(); }
+    else if (m.type === 'locks') {
+      rows = m.rows || [];
+      disarm();
+      if (m.error) { $('msg').hidden = false; $('msg').className = 'msg err'; $('msg').textContent = m.error; rows = []; $('grid').textContent = ''; $('count').textContent = ''; return; }
+      draw();
+    }
+    else if (m.type === 'log') { logLines = logLines.concat(m.lines).slice(-MAX_LOG); if (!showRaw) drawLog(); }
+    else if (m.type === 'raw') { rawText = (rawText + m.text).slice(-MAX_RAW); if (showRaw) drawLog(); }
+    else if (m.type === 'toast') toast(m.kind, m.text);
+  });
+
+  drawSearchIn();
+  setLogHidden(logHidden);
+  send({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

@@ -72,6 +72,30 @@ A bottom-panel tab (**IRIS: Open Global Watch**) that watches globals on a serve
 * Values can be split on `*`, `^`, `|`, `~` or your own delimiter; long JSON values collapse; a watch shows at most 500 nodes at a time (**Show more** loads the next 500).
 * Each connection is an IRIS process (it can use a license seat like a terminal does). **IRIS: Global Watch - Show Last Query** prints the ObjectScript that was typed, if you need to see what runs on the server.
 
+### 🔒 Manage Locks
+
+**IRIS: Manage Locks** (Command Palette) shows a server's lock table in an editor tab, like the Management Portal's
+Locks page, without leaving VS Code. Pick the server (the active terminal's or editor's server is offered first); a
+hidden session logs in to it the way Global Watch does, and the tab opens.
+
+- **The grid:** Owner (process), OS user, Mode, Reference, Database, System. Click a column title to sort.
+  A process **waiting** for a lock is marked yellow ("waiting for 11132"); the process **holding** that lock is
+  marked red ("blocking 1").
+- **Remove** / **Remove all for process** on each row (also on right-click, with Copy reference / Copy PID).
+  The first click arms the button ("Click again to remove") for 3 seconds; the second one removes. The list is read
+  again and a short message says what happened ("✓ Lock ^RIHAZ (process 3484) removed", or the server's error).
+  Locks the server marks as not removable have no Remove.
+- **Search** across all columns, or only the ones ticked in **Search in**.
+- **Refresh** reads the lock table again. **Auto-refresh** (off by default) re-reads it every N seconds (10 by
+  default; remembered per server). Pressing Refresh while it is on starts the count again.
+- **Session pane** (bottom, read only): what the hidden session ran and what came back; **Show raw terminal text**
+  shows the session's exact text.
+- **Close session** ends the hidden session and closes the tab; closing the tab does the same.
+
+The locks are read in `%SYS` with the same query the Portal uses (`%SYS.LockQuery:WebList`, or `:List` on servers
+without it) and removed with `SYS.Lock.DeleteOneLock` / `DeleteAllLocks`, as your login - it needs the same rights
+as removing locks in the Portal. The session switches to `%SYS` for each request and back.
+
 ### ⌨️ Send to Terminal
 Select code in any editor, right-click, and choose **IRIS: Send to Terminal**. It types the code at the IRIS prompt and presses Enter. The *Fill in variables* step below is where you review it, so there is no separate "send but don't run" action any more. (The old command id `iris-terminal.sendSelection` still works for existing keybindings and does the same.)
 

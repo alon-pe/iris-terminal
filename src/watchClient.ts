@@ -133,6 +133,7 @@ export class WatchClient extends EventEmitter {
             const str = this.decoder.decode(this.iac.push(raw), { stream: true });
 
             if (this.status === 'ready') {
+                this.emit('raw', str);            // the session's own text (after login), for a read-only view
                 // Line breaks are dropped on arrival: a terminal may wrap long output anywhere, even inside a
                 // marker, and genuine line breaks in values travel escaped, so none are needed to read answers.
                 this.buffer += str.replace(/[\r\n]/g, '');
@@ -233,6 +234,14 @@ export class WatchClient extends EventEmitter {
             for (const line of programToLines(program)) {
                 this.socket.write(encodeText(line + '\r\n', this.opts.encoding));
             }
+        });
+    }
+
+    /** Runs one framed program (built for the request id it is given) and resolves with the text between its markers. */
+    request(build: (id: number) => string): Promise<string> {
+        return this.enqueue(async () => {
+            const id = this.nextId++;
+            return this.exec(id, build(id));
         });
     }
 

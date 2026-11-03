@@ -6,6 +6,7 @@ import { GLOBAL_VIEWER_HTML } from './globalViewerHtml';
 import { bodyOf, buildInvocation, findSignatures } from './methodRun';
 import { focusSnippet, getSnippet, KillNote, loadClass, pickAndRunSnippet, promptSaveSnippet, registerSnippetsView, Snippet, updateSnippetCode } from './snippets';
 import { WatchClient } from './watchClient';
+import { registerLocks } from './locksPanel';
 import { chooseSession } from './terminalChoice';
 import { resolveEditorServer, ObjectScriptConn } from './editorServer';
 import { NS_RE } from './patternSyntax';
@@ -389,6 +390,11 @@ export function activate(context: vscode.ExtensionContext) {
     }));
     context.subscriptions.push(...registerGlobalWatch(context, {
         getSslMode, getRejectUnauthorized, getPort: getTelnetPort, getSecretKey
+    }));
+    // IRIS: Manage Locks - the lock table of a server in an editor tab, over its own hidden session
+    context.subscriptions.push(...registerLocks(context, {
+        getSslMode, getRejectUnauthorized, getPort: getTelnetPort, getSecretKey,
+        activeTerminalServer: () => { const t = vscode.window.activeTerminal; return t ? sessions.get(t)?.serverId : undefined; }
     }));
 }
 

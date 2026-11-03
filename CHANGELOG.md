@@ -4,6 +4,10 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.4.0]
+
+- New: **IRIS: Manage Locks** - a server's lock table in an editor tab, over its own hidden session (like Global Watch): Owner, OS user, Mode, Reference, Database, System; waiting locks and the processes blocking them are marked. **Remove** and **Remove all for process** (with a second click to confirm), then a short message says what was removed. Search across all columns or chosen ones, Refresh, Auto-refresh every N seconds (10 by default; Refresh restarts the count), and a read-only pane with what the session ran. **Close session** (or closing the tab) ends the session.
+
 ## [0.3.2]
 
 - Change: a `QUIT` in a dot block under a `FOR` (`f i=1:1:5 d` + `.if x>10 quit`) now becomes `CONTINUE` inside the FOR's braces (`f i=1:1:5 { ... if x>10 { continue } ... }`) instead of wrapping the block in `do { ... } while 0`. Same meaning, reads like code written with braces. `do { } while 0` is still used where there is no loop to continue (a dot block under an `IF`).

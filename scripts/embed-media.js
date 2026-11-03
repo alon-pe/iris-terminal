@@ -20,7 +20,8 @@ function valueTreeJs() { return transpile('valueTree.ts'); }
 
 const pages = [
     { html: 'globalWatch.html', out: 'globalWatchHtml.ts', name: 'GLOBAL_WATCH_HTML', inject: { '{{PATTERN_JS}}': patternJs } },
-    { html: 'globalViewer.html', out: 'globalViewerHtml.ts', name: 'GLOBAL_VIEWER_HTML', inject: { '{{VALUE_TREE_JS}}': valueTreeJs } }
+    { html: 'globalViewer.html', out: 'globalViewerHtml.ts', name: 'GLOBAL_VIEWER_HTML', inject: { '{{VALUE_TREE_JS}}': valueTreeJs } },
+    { html: 'locks.html', out: 'locksHtml.ts', name: 'LOCKS_HTML' }
 ];
 for (const pg of pages) {
     const src = path.join(root, 'media', pg.html);

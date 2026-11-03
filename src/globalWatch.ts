@@ -17,7 +17,7 @@ export * from './patternSyntax';
 
 // ---- ObjectScript generation ---------------------------------------------------------------------
 
-function osString(s: string): string { return '"' + s.replace(/"/g, '""') + '"'; }
+export function osString(s: string): string { return '"' + s.replace(/"/g, '""') + '"'; }
 function osLiteral(s: { type: 'n' | 's'; value: string }): string { return s.type === 'n' ? numLit(s.value) : osString(s.value); }
 /** A number as ObjectScript code; negative numbers are parenthesised so no operator can swallow the minus. */
 function numLit(v: string): string { return v[0] === '-' ? '(' + v + ')' : v; }
@@ -31,13 +31,13 @@ function collate(values: string[]): string[] {
 }
 
 // "@@WS" _ "7" _ "B"   (built by concatenation so an echo of this text never looks like a marker)
-const marker = (id: number, suffix: string) => `"@@WS"_"${id}"_"${suffix}"`;
+export const marker = (id: number, suffix: string) => `"@@WS"_"${id}"_"${suffix}"`;
 
 // Escapes the text in variable `src` into variable zwe (see the header comment).
-const enc = (src: string) =>
+export const enc = (src: string) =>
     `s zwe="" f zwk=1:1:$l(${src}) { s zwa=$a(${src},zwk) s zwe=zwe_$s(zwa>31&&(zwa<127)&&(zwa'=92)&&(zwa'=124)&&(zwa'=64):$c(zwa),1:"\\"_$zhex(zwa)_";") } `;
 
-const ERR_PART = (id: number) =>
+export const ERR_PART = (id: number) =>
     `catch zwx { s zwu=$s($ze'="":$ze,1:zwx.Name) ${enc('zwu')}w ${marker(id, 'X|')}_zwe } `;
 
 export interface QueryOptions {
