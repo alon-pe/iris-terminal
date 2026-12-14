@@ -4,6 +4,106 @@ All notable changes to the "iris-terminal" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.5.18]
+
+- Change: the repository link points to the new GitHub account: https://github.com/alon-pe/iris-terminal
+
+## [0.5.17]
+
+- Fix: in the Data Inspector, a value that is **JSON text** (an array item or a property holding `"{...}"`, like `b={"a":"{\"test\":1234567}"}` or the items of `out.db.%Get("Portfolio.participants")`) can now be opened: its ⋯ / right-click menu has **Open JSON as Entry** (a new entry with that JSON as a tree, listed under the entry it came from) and **Open JSON as JSON**. Copy Path inside it gives ObjectScript that reaches it: `{}.%FromJSON(out.db.%Get("Portfolio.participants").%Get(0)).eventData`.
+
+## [0.5.16]
+
+- New: **^ Global Watch** on the left of the status bar opens **IRIS: Open Data Inspector - Global Watch** (the WB tab). Setting `iris-terminal.globalWatch.statusBar` hides it.
+- Change: in the WB tab, **{ } Node as JSON**, a row's **JSON** tag and the details' **{ } JSON** open the node in the **Global viewer** (the window Global Watch's Node as JSON opens; read again from the server, with the tab's login). The toolbar's **{ } JSON** (the whole result, as read) still goes to the Data Inspector.
+
+## [0.5.15]
+
+- New: **IRIS: Open Data Inspector - Global Watch** — the WB screen *WBGlobalWatch* as an editor tab. Asks for the server and the encoding, then opens with its own hidden session (one tab per server). Works like the WB screen: tabs across the top (one global each, `+`, Open ref opens a node in a new tab), namespace, the global without `^` if you like, Show / More / Refresh / ?, the pattern and value filter, tree or Lines, Find, Pieces, 8-bit Hebrew, Highlight changes, Copy (zw), the details of a row (Copy ref / value / as zw, Open ref), and JSON (`{ } JSON`, Node as JSON) opened in the Data Inspector. Follows the color theme; saves nothing. The Global Watch panel is unchanged.
+
+## [0.5.14]
+
+- New: **Global Watch value filter** — the WB Global Watch filter on values, after `=`: `^mtemp(,400)=["abc"`, `^LRTAB(69,300:400)=$P1="B"`, `=$P2={"",0}`, `=$P2'["abc"`, `=$P3=$P5:$P9`, `=$P1>100`, `=$P3<$P4`, `=+$P4=0`, `=($P3<$P4)&&($P5=2)` (`&&` `||` `!` `( )`). The same rules and messages as WB (a number matches 05 and 5.0 too); `$P` uses the delimiter beside **Split values by**. Runs on the server; at most 500,000 values are checked. Described in words under the field and in the watch header; the **?** help has a Value filter section.
+- New in Global Watch, from WB: a **tree** (opens to the pattern's level, ⊞ / ⊟, opened nodes stay open across refreshes) or **Lines**; a **details** panel on click (full reference, whole value, pieces with the filter's pieces marked, old value, Copy ref / Copy value / Copy as zw / Watch node / Value as JSON / Node as JSON); **Find** with ▲ ▼ and n/m (Ctrl+F); **Copy zw** per watch; control characters shown as visible symbols; **CUT** *length* on long values.
+- Change: WB's limits — 1,000 nodes per watch at first, **More** doubles it up to 50,000 (was 500 + 500); values cut at 20,000 characters (was 4,000); a read also stops after about 800,000 characters.
+- Fix: a node was marked **removed** when the previous read had stopped at the node limit (it was only past the end of that read). Removed is now marked only when both reads were complete, and nodes past the end of a stopped read are not marked new.
+
+## [0.5.13]
+
+- Fix: **Ctrl+Alt+R put the cursor nowhere** in the Fill-in tab (since 0.5.11 the tab is always loaded, and VS Code focusing it took the cursor out of the field): it is in the first field again, ready to type.
+- Fix: **Run in the Fill-in tab after its terminal was closed** said "✓ Ran in ..." though nothing was sent. A closed terminal is no longer used; with no IRIS terminal open, Run asks for the server (a terminal opens) and then the namespace, with the one it ran in before preselected. The header stops naming a closed terminal.
+- Change: clicking the **IRIS Fill-in** tab yourself shows the empty box (code that ran is in History). A snippet being edited and text typed in the empty box that has not run stay. Ctrl+Alt+R and the list still open it with their code.
+- The header's link is now called **change terminal** (it picks the IRIS terminal Run sends to).
+
+## [0.5.12]
+
+- Change: the Fill-in History keeps at most **10** entries (the oldest go first). Favorites are not counted and are never dropped.
+
+## [0.5.11]
+
+- New: **the Fill-in tab is always there.** Empty, it is a box to paste or type code into and **Run** (Ctrl+Enter); code with variables shows its fields first. The header says which terminal it runs in, with **change**; code put in the tab goes to the terminal it last ran in (or the only one / the one you pick). After a run the code stays, to run again with other values; **Clear** empties the box (it replaces Cancel). **Esc** goes back to the editor and keeps what is in the tab. Ctrl+Alt+R is unchanged.
+- New: **Favorites | History | Snippets** on the right of the Fill-in tab. History keeps code run from the Fill-in tab only (not what Ctrl+Alt+R runs straight away, not what was cleared), one entry per code with the values it ran with last; hover shows all of it; click loads it into the box, **▶** runs it again (switching to its namespace first), **☆** favorite, **+** save as snippet, **×** delete, **Clear history** (asks; favorites stay). Up to 10 entries plus favorites, the same in every workspace. Snippets: click loads, ▶ runs.
+- Version note: 0.5.10 was an earlier build that was withdrawn (back to 0.5.7 on Nov 22); this follows 0.5.9.
+
+## [0.5.9]
+
+- New: **Global viewer.** Show as JSON (hover link / right-click in the editor) now opens a tab with the global as a tree instead of a JSON document: values in the global's order, a node's own value at the top, and a value that is JSON (`{"data":{...}}`) tagged and opened up in the tree. **Open alone** / **Open JSON** on a node opens it (or the JSON in it) in its own tab; the name and each subscript at the top go to that level; **Refresh**, **Open as JSON** (the document), Tree / JSON, filter (inside JSON too), Expand / Collapse all; a side panel with the selected node's path (Copy path), its value split on `*`, or its JSON. Follows the VS Code color theme. The terminal is unchanged.
+- Removed: the 0.5.8 JSON document's Refresh / Open alone links (the viewer has them); Open as JSON in the viewer gives a plain JSON document.
+
+## [0.5.8]
+
+- New: **Show a global as JSON, from the editor.** Hover a global's name or a subscript and click **Show … as JSON**, or right-click > **IRIS: Show Global as JSON**. A subscript that is a variable (`^mtempTest(var)`) asks for its value first (prefilled from a paused debug session). Opens as a read-only JSON document with a **Refresh** button (tab toolbar and first line) and an **Open … alone** link above every node that has nodes below it. Read over Global Watch's hidden connection, so nothing is typed into a terminal. Settings: `iris-terminal.globalJson.maxNodes` (5000), `iris-terminal.globalJson.maxValueLength` (4000), `iris-terminal.globalJson.hover`.
+- The terminal is unchanged from 0.5.7 (Ctrl+Click works as before).
+
+## [0.5.7]
+
+- Fix: **`set` typed at the IRIS Debug prompt (or in the Debug Console / Watch) did not change a variable that already had a value** on some servers: `s JOBSHOWFF=555` left it at 123. The server answered the debugger's set with "success" and changed nothing, and the debugger only checked that the variable *had* a value, not that it had the *new* one. It now checks the new value and, when it is not there, runs a real `SET` (as it already did for a variable with no value, which is why the red box worked). When neither way reaches the variable it says so (`amount is still 25000: ...`) instead of showing the old value as if it were set.
+
+## [0.5.6]
+
+- Change: **`zw NAME` runs the real `zwrite`** on the server, so its output is exactly Caché's / IRIS's (`zw grid` after `set grid(123)=123` prints `grid(123)=123`; after a `kill`, nothing). Only a class method's private variable, which a command run from the debugger cannot see, is read node by node instead (same lines). Something undefined prints nothing (0.5.5 printed `x=<UNDEFINED>`).
+- Change: errors of commands typed in the IRIS Debug terminal read like Studio's output window: `w grid - Error <UNDEFINED>`.
+- New: **our own red box at a stop on `<UNDEFINED>`**, in an **IRIS Debug** tab of the bottom panel that comes to the front (and is only there while a value is wanted): the stopped line, the error, `NAME =` with a one-line field ready to type in, Set and run line again (Enter), Add to Watch, Stop. The line is marked red and the variable underlined; VS Code's own red notice is left out. This is the new default (`iris-terminal.debug.onUndefined`: `panel`); `editorField` (0.5.5) and `inputBox` (0.5.4) remain.
+
+## [0.5.5]
+
+- Fix: **`zw` of an array printed `grid: <UNDEFINED>,...`** when the array itself has no value (only nodes under it). `zw NAME` now walks it with `$QUERY`, as zwrite does, and prints every node: `zw grid` all of `grid(...)`, `zw grid(gn)` the nodes under `grid(gn)` (with `gn` worked out); in the paused frame, so private variables too; globals as well (`zw ^g(1)`). Up to 300 lines.
+- New: **at a stop on `<UNDEFINED>` the value is typed on the line**: VS Code's red error box stays under the line, and a small one-line field opens right on the variable (VS Code's own inline field, the one F2 / Rename uses). Enter sets the value and runs the line again, Esc leaves the program paused (F2 on the variable opens the field again); a refused value shows as a message on the line. Nothing in the file changes: while the program waits for the value, the field's Enter sets the variable instead of renaming. This is the new default (`iris-terminal.debug.onUndefined`: `editorField`); `inputBox` is the field at the top of the window from 0.5.4.
+
+## [0.5.4]
+
+- Change: **a stop on `<UNDEFINED>`** shows VS Code's red error box under the line again (as in 0.5.0), with the variable underlined, and asks for the value in a **one-line field at the top of the window** (no more multi-line text area): Enter sets it and runs the line again, buttons Add to Watch and Stop, a refused value is shown in the field, Esc leaves the program paused. This is the default (`iris-terminal.debug.onUndefined`: `inputBox`); the box under the line stays available as `inline`. A field inside the red box is not possible in the regular VS Code (extensions cannot add to its error box; a box of their own in the editor is a proposed API, Insiders only).
+
+## [0.5.3]
+
+- New: **the IRIS Debug terminal**, an output window like Studio's. It opens with the debug session (one terminal, reused): the program's output as it runs, where and why it paused (`■ stopped on an error at zMonthly+3^Loan.Calc.1`), and while paused a prompt `USER (paused)>` that takes the Debug Console's commands (`set`, `w`, `zw`, others through `$XECUTE`; Up / Down for earlier ones, Ctrl+C drops a line). *IRIS: Show Debug Output* opens it again; setting `iris-terminal.debug.outputTerminal`.
+- Fix: **the debugger asked for a password the terminal already had.** Before looking at the terminal's password it asked the InterSystems extension for the server's connection, and that call can bring up the InterSystems sign-in. Now the server's settings and the terminal's password come first (settings.json, typed earlier, an open terminal, the terminal's saved one, Server Manager without asking); the InterSystems extension is only asked for the address of a local folder that has none in the settings, without signing in. Server names in an isfs address in lower case find the password saved under the name as written in the settings. A typed password is offered to be remembered with a question at the top (it was a message in the corner, easy to miss), and is then shared with the terminal; a saved one the server rejects is replaced.
+- Change: **the box at a stop on `<UNDEFINED>`** (the comment box, which is what the regular VS Code shows) now has the designed parts in order: the title *Stopped on an undefined variable*, the error, *The variable **rate** has no value on this line...*, the field `rate =`, the three buttons, and the Debug Console command. The line is marked red and the variable underlined until the program goes on. The message about adding `enable-proposed-api` to argv.json is only shown in VS Code Insiders: proposed APIs (the compact box) are not available in the regular VS Code, so there it only misled.
+- Fix: **Set Value ran an expression twice** (once to check it, then again by the server), so `$i(^Counter)` counted twice and a method with side effects ran twice. A plain value is now sent as the value already worked out.
+
+## [0.5.2]
+
+- Change: the box at a stop on `<UNDEFINED>` is now one compact box under the line, as designed: the error, `NAME =` with a one-line field, **Set and run line again** (Enter), **Add to Watch**, **Stop**; Esc closes it. VS Code's red error notice is no longer shown next to it. This box needs `"enable-proposed-api": ["alonpe.iris-terminal-bridge"]` in VS Code's `argv.json` (*Preferences: Configure Runtime Arguments*) and a restart, because it uses VS Code's proposed *editor insets*; a one-time message offers to copy the line and open the file. Without it, the comment box is used, now with the error's text in its title and the same three buttons.
+- `package.json` now has `"enabledApiProposals": ["editorInsets"]`. The Marketplace does not accept extensions with that line; remove it (the comment box is then always used) before publishing there.
+
+## [0.5.1]
+
+- Change: at a stop on `<UNDEFINED>` the value is now typed **in the editor**, in a box right under the line (below the red error notice), with **Set and Continue** (`Ctrl+Enter`), **Set (stay paused)** and **Cancel**. The box at the top of the window is still there as `iris-terminal.debug.onUndefined: "inputBox"` (`"off"` asks nothing). This setting replaces `iris-terminal.debug.promptOnUndefined`.
+- Fix: the debugger asked for a password that was already known. It now uses the password of an open IRIS terminal of that server (also one that was only typed there), and asks the InterSystems Server Manager properly: the first time, VS Code asks whether this extension may use that sign-in. A password that still has to be typed can be remembered in Secret Storage (shared with the terminal).
+- Change: a routine's row in the Call Stack is named the way the server names the place (`SetGrid+2^WBLRSHOWFF` instead of `+52`).
+- Fix: the error's text is no longer printed a second time in the Debug Console when the program's own output already had it.
+
+## [0.5.0]
+
+- New: **a debugger**, in VS Code's normal debug screen (toolbar, Variables, Watch, Call Stack, Breakpoints, Debug Console), for classes and routines. Start it with the **Debug** link above a label or a ClassMethod (named **Debug (Terminal Bridge)** while the InterSystems extension shows its own Debug link; a one-time message offers to hide theirs), with `F5`, or from a `launch.json` (`"type": "iris-terminal"`).
+  - **Set Value on a variable that has no value yet**: add it to Watch (it shows `<UNDEFINED>`), right-click > Set Value, continue. Set Value also works in Variables, on one subscript of an array too.
+  - **The Debug Console takes ObjectScript commands** while the program is paused, like Studio's output window: `set A="123"`, `w A`, `zw`, `zw A,B`; other commands (`kill`, `do`, `set ^global=`) run through `$XECUTE` (globals and public variables, not a method's private variables). `halt`, `goto`, `quit`, `break`, `zn` are refused. What the program writes shows there as it runs.
+  - **A stop on `<UNDEFINED>` asks for the variable's value**, sets it and continues.
+  - **IRIS: Show Debug Log**: the sign-in and every command / answer exchanged with the server's debugger (`iris-terminal.debug.trace`).
+  - Settings: `iris-terminal.debug.lens.enabled`, `iris-terminal.debug.stepGranularity`.
+- Built on the debug adapter of the InterSystems ObjectScript extension (MIT License; see THIRD_PARTY_NOTICES.md). The extension package now includes the libraries it needs (`ws`, `@xmldom/xmldom`, `@vscode/debugadapter`).
+- `node scripts/debug-selftest.js` runs the debug adapter against a simulated server (after `npm run compile`).
+
 ## [0.4.2]
 
 - Fix: on servers whose lock list names the owner column `Pid` (instead of `ProcessClient`), the owner process was not recognized: **Remove all for process** was disabled ("The owner is not a local process") and OS user was empty.

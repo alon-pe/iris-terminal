@@ -87,25 +87,52 @@ code{font:var(--vscode-editor-font-size,12px) var(--vscode-editor-font-family,mo
 .badge.hot{background:#b58900}.badge.na{background:var(--btn2-bg);color:var(--dim)}.badge.bad{background:#a1260d}
 .x2{cursor:pointer;color:var(--dim);padding:0 4px}.x2:hover{color:var(--error)}
 .res{padding:2px 0}
-.r{display:flex;gap:10px;padding:2px 12px 2px 34px;font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace);align-items:baseline;flex-wrap:wrap}
-.r:hover{background:var(--hover)}
+.mono{font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace)}
+.r,.tn{display:flex;gap:8px;padding:1px 12px 1px 34px;font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace);align-items:baseline;cursor:default;line-height:1.5}
+.r{flex-wrap:wrap}
+.tn{white-space:nowrap}
+.r:hover,.tn:hover{background:var(--hover)}
 .r .ref{word-break:break-all}
-.r .eq{color:var(--dim)}.r .v{color:var(--str);white-space:pre-wrap;word-break:break-word}
-.r .grp{color:var(--dim);font-style:italic;font-family:var(--vscode-font-family,sans-serif);font-size:12px}
-.r.chg{background:var(--chg)}.r.new{background:var(--new)}.r.rem{background:var(--rem)}.r.rem .ref{text-decoration:line-through;opacity:.8}
-.tag{font:10px var(--vscode-font-family,sans-serif);border-radius:3px;padding:0 5px;text-transform:uppercase}
+.eq{color:var(--dim)}.v{color:var(--str);white-space:pre-wrap;word-break:break-word}
+.tn .v{white-space:pre;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tn .k{color:var(--key);white-space:pre}
+.tg{width:14px;flex:none;color:var(--dim);cursor:pointer;user-select:none;text-align:center}
+.cnt{color:var(--dim);font-size:11px;font-family:var(--vscode-font-family,sans-serif)}
+.grp{color:var(--dim);font-style:italic;font-family:var(--vscode-font-family,sans-serif);font-size:12px}
+.chg{background:var(--chg)}.new{background:var(--new)}.rem{background:var(--rem)}.rem .ref,.rem .k{text-decoration:line-through;opacity:.8}
+.sel{outline:1px solid var(--focus);outline-offset:-1px;background:var(--vscode-list-inactiveSelectionBackground,rgba(255,255,255,.08))}
+.hit{background:rgba(234,92,0,.22)}.hit.cur{background:rgba(234,92,0,.55)}
+.tag{font:10px var(--vscode-font-family,sans-serif);border-radius:3px;padding:0 5px;text-transform:uppercase;flex:none;white-space:nowrap}
 .tag.chg{background:#7a5c00;color:#ffe08a}.tag.new{background:#1e6b34;color:#c8ffd6}.tag.rem{background:#8b2c2c;color:#ffd0d0}
-.was{color:var(--dim);text-decoration:line-through;font-size:11.5px}
-.piece{background:var(--btn2-bg);border-radius:3px;padding:0 5px;margin-right:3px;color:var(--str);display:inline-block}
+.tag.cut{background:#5a3d8a;color:#e6d8ff;text-transform:none}.tag.js{background:#1f4f7a;color:#cfe6ff;cursor:pointer;text-transform:none}
+.was{color:var(--dim);text-decoration:line-through;font-size:11.5px;white-space:pre;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+.piece{background:var(--btn2-bg);border-radius:3px;padding:0 5px;margin-right:3px;color:var(--str);display:inline-block;white-space:pre}
+.pfh{outline:1px solid #d29922;background:rgba(210,153,34,.28)}
 .sub{color:var(--dim)}
-.jt{cursor:pointer;color:var(--dim);user-select:none;padding-right:4px}
-pre.json{margin:2px 0 4px;padding:6px 8px;background:var(--head);border-radius:3px;color:var(--str);white-space:pre-wrap;word-break:break-word;flex-basis:100%;font:inherit}
 .msg{padding:7px 34px;color:var(--dim);font-size:12.5px}
 .msg b{color:var(--warn);font-weight:600}
 .msg.warn{color:var(--warn)}.msg.bad{color:var(--error)}
 .more{padding:6px 34px}
 .foot{padding:5px 12px;color:var(--dim);font-size:12px;display:flex;gap:14px;flex-wrap:wrap;border-top:1px solid var(--bd);flex:none}
 .empty{padding:26px 34px;color:var(--dim)}
+.wbtn{background:transparent;color:var(--dim);padding:0 5px;font-size:12px;border-radius:3px}
+.wbtn:hover:not(:disabled){background:var(--hover);color:var(--fg);filter:none}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:3px;overflow:hidden}
+.seg button{background:transparent;color:var(--dim);border-radius:0;padding:2px 9px}
+.seg button.on{background:var(--btn2-bg);color:var(--fg)}
+.find{display:flex;align-items:center;gap:4px}
+.find input{width:170px}
+.find .n{min-width:52px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.det{flex:none;max-height:42%;overflow:auto;border-top:2px solid var(--bd);background:var(--head);padding:6px 12px 8px}
+.det .top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.det .path{font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace);color:var(--key);word-break:break-all;flex:1;min-width:160px}
+.det button{padding:2px 8px;font-size:12px}
+.det pre{margin:6px 0 0;padding:6px 8px;background:var(--bg);border-radius:3px;color:var(--str);white-space:pre-wrap;word-break:break-word;font:var(--vscode-editor-font-size,12.5px) var(--vscode-editor-font-family,monospace)}
+.det pre.dimp{color:var(--dim);background:transparent;padding:0 2px}
+.det .pcs{color:var(--fg)}
+.det .lbl{color:var(--dim);font-size:11.5px;margin-top:6px}
+.pop .vf{margin-top:8px}
+.copied{background:var(--ok) !important;color:#fff !important}
 </style>
 </head>
 <body>
@@ -119,23 +146,38 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const PS = (function () {
 {{PATTERN_JS}}
 
-return { parsePattern, describePattern, splitNamespace, ordinal, NS_RE };
+return { parsePattern, describePattern, splitNamespace, ordinal, NS_RE, filterPieces };
 })();
-const { parsePattern, describePattern, splitNamespace, NS_RE } = PS;
+const { parsePattern, describePattern, splitNamespace, NS_RE, filterPieces } = PS;
 
 /* ---- state ---- */
-let S = { conns: [], active: null, opts: { pieces: false, delim: '*', cdelim: '', compare: true } };
+let S = { conns: [], active: null, opts: { pieces: false, delim: '*', cdelim: '', compare: true, view: 'tree' } };
 const comparing = () => S.opts.compare !== false;
-const snaps = new Map();        // "cid:wid" -> snapshot of the last result
+const treeView = () => S.opts.view !== 'lines';
+const snaps = new Map();        // "cid:wid" -> snapshot of the last result (and the tree built from it)
 const drafts = {};              // cid -> { ns, text, err }
-const expanded = new Set();     // json rows that are opened
-let ready = false;
+const treeOpen = new Map();     // "cid:wid" -> Map(node key -> open?) - what the person opened / closed (beats the default)
+const showAll = new Set();      // "cid:wid|<node id>" / "cid:wid|lines": draw every child / line, past the cap
+let sel = null;                 // the node in the details panel: { cid, wid, key }
+let detJson = false;            // details: the value shown as JSON
 let wantFocus = null;           // cid whose global field should get the cursor as soon as it can take it
 let helpOpen = false;
+const find = { text: '', hits: [], i: -1 };
 
+const CHILD_CAP = 500;          // children drawn under one node before "Show all"
+const LINES_CAP = 2000;         // lines drawn in Lines view before "Show all"
+const ROW_CHARS = 300;          // characters of a value shown in a tree row (all of it is in the details)
+const MAX_NODES = 50000;
+const VALUE_CHARS = 20000;
+
+const CANON = /^(-?(0|[1-9]\d*)(\.\d*[1-9])?|-?\.\d*[1-9])$/;
+/** Control characters as visible symbols (U+2400...), as the WB page shows them. */
+const vis = s => String(s).replace(/[\u0000-\u001f\u007f]/g, c => { const k = c.charCodeAt(0); return String.fromCharCode(k === 127 ? 0x2421 : 0x2400 + k); });
 const subTxt = s => s.t === 'n' ? s.v : '"' + s.v.replace(/"/g, '""') + '"';
 const refTxt = (name, subs) => '^' + name + (subs.length ? '(' + subs.map(subTxt).join(',') + ')' : '');
+const zwVal = v => CANON.test(v) ? v : '"' + v.replace(/"/g, '""') + '"';
 const keyOf = subs => subs.map(s => s.t + s.v).join('\u0001');
+const fmt = n => Number(n).toLocaleString('en-US');
 function cmpSubs(a, b) {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
     const x = a[i], y = b[i];
@@ -147,51 +189,219 @@ function cmpSubs(a, b) {
   }
   return a.length - b.length;
 }
-
-function applyResult(cid, wid, res, time) {
-  const k = cid + ':' + wid, old = snaps.get(k);
-  const cur = new Map(); res.rows.forEach(r => cur.set(keyOf(r.subs), r));
-  const rows = [];
-  const comparable = old && !old.error && !res.error;
-  res.rows.forEach(r => {
-    let fl = null, was = null; const kk = keyOf(r.subs);
-    if (comparable) {
-      if (old.exists && res.exists) {
-        if (!old.map.has(kk)) fl = 'new';
-        else if (old.map.get(kk).value !== r.value) { fl = 'chg'; was = old.map.get(kk).value; }
-      } else if (!old.exists && res.exists) fl = 'new';
-    }
-    rows.push({ r, fl, was });
-  });
-  if (comparable && old.exists && res.exists) {
-    old.map.forEach((r, kk) => { if (!cur.has(kk)) rows.push({ r, fl: 'rem', was: null }); });
-    rows.sort((a, b) => cmpSubs(a.r.subs, b.r.subs));
-  }
-  snaps.set(k, { exists: res.exists, truncated: res.truncated, scanLimit: !!res.scanLimit, error: res.error, map: cur, rows, oldCount: old && old.exists ? old.map.size : 0, time });
-}
-
-/* ---- rendering ---- */
 function delimNow() { return S.opts.delim === 'other' ? S.opts.cdelim : S.opts.delim; }
-function tryJson(v) {
-  if (v.length < 60 || !/^\s*[\[{]/.test(v)) return null;
+function jsonOf(v) {
+  if (typeof v !== 'string' || !/^\s*[\[{]/.test(v)) return null;
   try { const o = JSON.parse(v); return typeof o === 'object' && o ? o : null; } catch { return null; }
 }
-function valHtml(v, cut, rowKey) {
-  const d = delimNow();
-  const mark = cut ? '<span class="sub" title="Value cut at 4000 characters"> …</span>' : '';
-  const j = tryJson(v);
-  if (j) {
-    const open = expanded.has(rowKey);
-    return '<span class="jt" data-jk="' + esc(rowKey) + '" title="JSON — click to ' + (open ? 'collapse' : 'expand') + '">' + (open ? '▾' : '▸') + '</span>' +
-      '<span class="v" dir="auto">' + (open ? '' : '"' + esc(v.slice(0, 80)) + '…"') + '</span>' +
-      (open ? '<pre class="json" dir="auto">' + esc(JSON.stringify(j, null, 2)) + '</pre>' : '') + mark;
+function stopOf(res) { return res.stop !== undefined ? res.stop : res.truncated ? 1 : res.scanLimit ? 2 : 0; }
+
+/* ---- a result arrives: compare it with the previous one ---- */
+function applyResult(cid, wid, res, time, delim, limit) {
+  const k = cid + ':' + wid, old = snaps.get(k);
+  const stop = res.error ? 0 : stopOf(res);
+  const map = new Map(); res.rows.forEach(r => map.set(keyOf(r.subs), r));
+  const rows = res.rows.map(r => ({ r, fl: null, was: null }));
+  // a value filter with $P read with another delimiter is another question: nothing to compare with
+  const w = (S.conns.find(c => c.id === cid) || { watches: [] }).watches.find(x => x.id === wid), pr = w && parsePattern(w.pat);
+  const sameQ = !old || old.delim === (delim || '') || !(pr && pr.ok && filterPieces(pr.pattern.filter).length);
+  if (old && sameQ && !old.error && !res.error && res.exists) {
+    if (old.exists) {
+      // a node missing from a read that stopped early may just have been past its end: "new" only before that end
+      const end = old.stop ? old.lastSubs : null;
+      rows.forEach(x => {
+        const o = old.map.get(keyOf(x.r.subs));
+        if (!o) { if (!old.stop || (end && cmpSubs(x.r.subs, end) < 0)) x.fl = 'new'; }
+        else if (o.value !== x.r.value) { x.fl = 'chg'; x.was = o.value; }
+      });
+      // removed: only when both reads are complete - otherwise "missing" may just be beyond the limit
+      if (!old.stop && !stop) {
+        old.map.forEach((r, kk) => { if (!map.has(kk)) rows.push({ r, fl: 'rem', was: null }); });
+        rows.sort((a, b) => cmpSubs(a.r.subs, b.r.subs));
+      }
+    } else rows.forEach(x => { x.fl = 'new'; });
   }
-  if (S.opts.pieces && d && v.includes(d))
-    return v.split(d).map(x => '<span class="piece" dir="auto">' + esc(x) + '</span>').join('<span class="sub">' + esc(d) + '</span>') + mark;
-  return '<span class="v" dir="auto">"' + esc(v) + '"</span>' + mark;
+  snaps.set(k, {
+    exists: res.exists, stop, error: res.error, map, rows, time, delim: delim || '', limit: limit || 0,
+    lastSubs: res.rows.length ? res.rows[res.rows.length - 1].subs : null,
+    oldCount: old && old.exists ? old.map.size : 0, tree: null
+  });
 }
-const SCAN_CAP = '200,000';
-const HELP_HTML = '<div class="pop" id="helppop"><h4>Filter syntax — one entry per subscript, separated by commas</h4><table>'
+
+/** The rows as a tree (built once per result). Node keys are keyOf(subs). */
+function treeOf(snap) {
+  if (snap.tree) return snap.tree;
+  const root = { key: '', subs: [], depth: 0, kids: [], map: new Map(), x: null, parent: null, id: 0, n: 0, hot: 0 };
+  const nodes = [root], byKey = new Map();
+  for (const x of snap.rows) {
+    let n = root;
+    for (let i = 0; i < x.r.subs.length; i++) {
+      const s = x.r.subs[i], kk = s.t + s.v;
+      let c = n.map.get(kk);
+      if (!c) {
+        c = { key: n === root ? kk : n.key + '\u0001' + kk, sub: s, subs: x.r.subs.slice(0, i + 1), depth: i + 1, kids: [], map: new Map(), x: null, parent: n, id: nodes.length, n: 0, hot: 0 };
+        nodes.push(c); byKey.set(c.key, c); n.map.set(kk, c); n.kids.push(c);
+      }
+      n = c;
+    }
+    n.x = x;
+  }
+  let flagged = 0;
+  (function count(n) {
+    n.kids.forEach(c => {
+      count(c);
+      n.n += c.n + (c.x && c.x.fl !== 'rem' ? 1 : 0);
+      n.hot += c.hot + (c.x && c.x.fl ? 1 : 0);
+    });
+  })(root);
+  snap.rows.forEach(x => { if (x.fl) flagged++; });
+  snap.tree = { root, nodes, byKey, flagged };
+  return snap.tree;
+}
+
+/** Open or closed: what the person chose, else down to the pattern's level (and to what changed, when that is not much). */
+function isOpen(k, n, K, t) {
+  const m = treeOpen.get(k);
+  if (m && m.has(n.key)) return m.get(n.key);
+  return n.depth < K || (comparing() && n.hot > 0 && t.flagged <= 300);
+}
+function setOpen(k, key, open) { let m = treeOpen.get(k); if (!m) treeOpen.set(k, m = new Map()); m.set(key, open); }
+
+/* ---- rendering ---- */
+function piecesOf(v) { const d = delimNow(); return d && typeof v === 'string' && v.includes(d) ? v.split(d) : null; }
+/** The pieces the value filter uses - marked only while the delimiter is the one the read used. */
+function filterMarks(w, snap) {
+  const pr = parsePattern(w.pat);
+  return pr.ok && snap && snap.delim === delimNow() ? filterPieces(pr.pattern.filter) : [];
+}
+function valInline(v, marks, max) {
+  const pcs = S.opts.pieces ? piecesOf(v) : null;
+  if (pcs) {
+    let used = 0, h = '';
+    for (let i = 0; i < pcs.length; i++) {
+      if (used > max) { h += '<span class="sub">…</span>'; break; }
+      const p = pcs[i].length + used > max ? pcs[i].slice(0, Math.max(0, max - used)) + '…' : pcs[i];
+      used += pcs[i].length;
+      if (i) h += '<span class="sub">' + esc(vis(delimNow())) + '</span>';
+      h += '<span class="piece' + (marks.includes(i + 1) ? ' pfh' : '') + '" dir="auto" title="$p ' + (i + 1) + '">' + esc(vis(p)) + '</span>';
+    }
+    return h;
+  }
+  return '<span class="v" dir="auto">"' + esc(vis(v.length > max ? v.slice(0, max) + '…' : v)) + '"</span>';
+}
+function tagsHtml(x, cmp) {
+  let h = '';
+  const r = x.r;
+  if (r.valueCut) h += '<span class="tag cut" title="The value is longer - the first ' + fmt(VALUE_CHARS) + ' characters were read">CUT' + (r.valueLength ? ' ' + fmt(r.valueLength) : '') + '</span>';
+  if (r.value !== null && jsonOf(r.value)) h += '<span class="tag js" title="The value is JSON - show it in the details">JSON</span>';
+  if (cmp && x.fl) h += '<span class="tag ' + x.fl + '">' + ({ new: 'new', chg: 'changed', rem: 'removed' })[x.fl] + '</span>' + (x.was != null ? '<span class="was" dir="auto">"' + esc(vis(x.was.slice(0, 200))) + '"</span>' : '');
+  return h;
+}
+function rowClasses(w, key, fl) {
+  let c = fl ? ' ' + fl : '';
+  if (sel && sel.wid === w.id && sel.key === key && sel.cid === S.active) c += ' sel';
+  const hk = w.id + '|' + key;
+  if (find.set && find.set.has(hk)) c += ' hit' + (find.cur === hk ? ' cur' : '');
+  return c;
+}
+
+function treeHtml(c, w, snap, p) {
+  const k = c.id + ':' + w.id, t = treeOf(snap), K = p.slots.length, cmp = comparing(), marks = filterMarks(w, snap);
+  const out = [];
+  const walk = n => {
+    const kids = cmp ? n.kids : n.kids.filter(x => !(x.x && x.x.fl === 'rem' && !x.kids.length));
+    const all = showAll.has(k + '|' + n.id), lim = all ? kids.length : Math.min(kids.length, CHILD_CAP);
+    for (let i = 0; i < lim; i++) {
+      const ch = kids[i], x = ch.x, fl = cmp && x ? x.fl : null, open = ch.kids.length > 0 && isOpen(k, ch, K, t);
+      let h = '<div class="tn' + rowClasses(w, ch.key, fl) + '" data-w="' + w.id + '" data-n="' + ch.id + '" style="padding-left:' + (14 + (ch.depth - 1) * 16) + 'px">';
+      h += '<span class="tg">' + (ch.kids.length ? (open ? '▾' : '▸') : '') + '</span><span class="k" dir="auto">' + esc(vis(subTxt(ch.sub))) + '</span>';
+      if (x && x.r.value !== null) h += '<span class="eq">=</span>' + valInline(x.r.value, marks, ROW_CHARS);
+      if (ch.kids.length) h += '<span class="cnt" title="nodes below">(' + fmt(ch.n) + ')</span>';
+      if (x) h += tagsHtml(x, cmp);
+      out.push(h + '</div>');
+      if (open) walk(ch);
+    }
+    if (lim < kids.length)
+      out.push('<div class="tn" style="padding-left:' + (14 + n.depth * 16) + 'px"><span class="tg"></span><button class="wbtn" data-all="' + n.id + '" data-w="' + w.id + '">Show all ' + fmt(kids.length) + ' (' + fmt(kids.length - lim) + ' more)</button></div>');
+  };
+  walk(t.root);
+  return '<div class="res">' + out.join('') + '</div>';
+}
+
+function linesHtml(c, w, snap, p) {
+  const k = c.id + ':' + w.id, cmp = comparing(), marks = filterMarks(w, snap), t = treeOf(snap);
+  const shown = snap.rows.filter(x => cmp || x.fl !== 'rem');
+  const lim = showAll.has(k + '|lines') ? shown.length : Math.min(shown.length, LINES_CAP);
+  let h = '<div class="res">';
+  for (let i = 0; i < lim; i++) {
+    const x = shown[i], key = keyOf(x.r.subs), n = t.byKey.get(key), fl = cmp ? x.fl : null;
+    h += '<div class="r' + rowClasses(w, key, fl) + '" data-w="' + w.id + '" data-n="' + (n ? n.id : '') + '"><span class="ref" dir="auto">' + esc(vis(refTxt(p.name, x.r.subs))) + '</span>';
+    h += x.r.value === null ? '<span class="grp">no value — has nodes below</span>' : '<span class="eq">=</span>' + valInline(x.r.value, marks, 500);
+    h += tagsHtml(x, cmp) + '</div>';
+  }
+  if (lim < shown.length) h += '<div class="more"><button class="sec" data-alllines="' + w.id + '">Show all ' + fmt(shown.length) + ' lines (' + fmt(shown.length - lim) + ' more)</button></div>';
+  return h + '</div>';
+}
+
+const STOP_MSG = {
+  2: 'Stopped after scanning 200,000 subscripts — the rows above are only part of the matches. Narrow the pattern (a range, prefix or exact value on an earlier subscript is much cheaper).',
+  3: 'Stopped after about 800,000 characters of data — the rows above are only part of the matches. Narrow the pattern or add a value filter.',
+  4: 'Stopped after checking 500,000 values against the value filter — the rows above are only part of the matches. Narrow the subscripts.'
+};
+
+function resultsHtml(c, w, snap) {
+  const pr = parsePattern(w.pat);
+  if (!w.on) return '<div class="msg">This watch is switched off.</div>';
+  if (!pr.ok) return '<div class="msg bad">' + esc(pr.error) + '</div>';
+  const p = pr.pattern;
+  if (!snap) return '<div class="msg">Not loaded yet — press <b>⟳</b> or switch <b>Auto-refresh</b> on.</div>';
+  if (snap.error) return '<div class="msg bad">' + esc(snap.error) + '</div>';
+  if (!snap.exists) return '<div class="msg warn"><b>^' + esc(p.name) + '</b> doesn\'t exist in <b>' + esc(w.ns) + '</b> right now' + (comparing() && snap.oldCount ? ' (it had ' + snap.oldCount + ' matching nodes at the last refresh)' : '') + ' — still watching; it will show up when it\'s set.</div>';
+  const shown = snap.rows.filter(x => comparing() || x.fl !== 'rem');
+  if (!shown.length) return STOP_MSG[snap.stop] && snap.stop !== 3
+    ? '<div class="msg warn">No match yet. ' + esc(STOP_MSG[snap.stop].replace(' — the rows above are only part of the matches.', '.')) + '</div>'
+    : '<div class="msg">^' + esc(p.name) + ' exists, but no nodes match this pattern' + (p.filter ? ' and value filter' : '') + ' right now.</div>';
+  let h = treeView() ? treeHtml(c, w, snap, p) : linesHtml(c, w, snap, p);
+  if (STOP_MSG[snap.stop]) h += '<div class="more msg warn">' + esc(STOP_MSG[snap.stop]) + '</div>';
+  if (snap.stop === 1) {
+    const lim = snap.limit || w.limit;
+    h += '<div class="more msg warn">Showing the first ' + fmt(lim) + ' nodes. ' + (lim < MAX_NODES
+      ? '<button class="sec" data-more="' + w.id + '">More — read ' + fmt(Math.min(MAX_NODES, lim * 2)) + '</button>'
+      : 'That is the most one watch reads — narrow the pattern.') + '</div>';
+  }
+  return h;
+}
+
+/** The node in the details panel. */
+function detailsHtml(c) {
+  if (!sel || sel.cid !== c.id) return '';
+  const w = c.watches.find(x => x.id === sel.wid), snap = w && snaps.get(c.id + ':' + w.id);
+  if (!w || !w.open || !snap || snap.error || !snap.exists) return '';
+  const pr = parsePattern(w.pat); if (!pr.ok) return '';
+  const n = treeOf(snap).byKey.get(sel.key); if (!n) return '';
+  const x = n.x, r = x && x.r, ref = refTxt(pr.pattern.name, n.subs), hasVal = r && r.value !== null;
+  const j = hasVal ? jsonOf(r.value) : null, marks = filterMarks(w, snap);
+  let h = '<div class="det" id="det"><div class="top"><span class="ns">' + esc(w.ns) + '</span><span class="path" dir="auto">' + esc(vis(ref)) + '</span>'
+    + '<button class="sec" data-d="cref" title="Copy the reference">Copy ref</button>'
+    + '<button class="sec" data-d="watch" title="Add a watch on this node and everything below it">Watch node</button>';
+  if (hasVal) h += '<button class="sec" data-d="cval">Copy value</button><button class="sec" data-d="czw" title="' + esc('^g(...)="value"') + '">Copy as zw</button>';
+  if (j) h += '<button class="sec' + (detJson ? ' on' : '') + '" data-d="json" title="Show the value as formatted JSON">' + (detJson ? 'Value as text' : '{ } Value as JSON') + '</button>';
+  h += '<button class="sec" data-d="njson" title="This node and everything below it, read again and shown as JSON in the Global viewer">{ } Node as JSON</button>'
+    + '<button class="sec" data-d="hide" title="Close the details (Esc)">✕</button></div>';
+  if (comparing() && x && x.fl === 'chg') h += '<div class="lbl">was:</div><pre class="dimp" dir="auto">' + (x.was === null ? '(no value)' : esc(vis(x.was))) + '</pre>';
+  if (comparing() && x && x.fl === 'rem') h += '<div class="lbl">Removed since the previous refresh — this was its value:</div>';
+  if (hasVal) {
+    if (j && detJson) h += '<pre dir="auto">' + esc(JSON.stringify(j, null, 2)) + '</pre>';
+    else h += '<pre dir="auto">' + esc(vis(r.value)) + '</pre>';
+    if (r.valueCut) h += '<div class="lbl">The value has ' + (r.valueLength ? fmt(r.valueLength) + ' characters' : 'more characters') + ' — the first ' + fmt(VALUE_CHARS) + ' are shown.</div>';
+    const pcs = piecesOf(r.value);
+    if (pcs) h += '<div class="lbl">Pieces (split by ' + esc(vis(delimNow())) + ')' + (marks.length ? ' — the ones the value filter uses are marked' : '') + '</div><pre class="pcs" dir="auto">'
+      + pcs.map((p, i) => '<span' + (marks.includes(i + 1) ? ' class="pfh"' : '') + '>$p ' + (i + 1) + ': ' + esc(vis(p)) + '</span>').join('\n') + '</pre>';
+  } else h += '<pre class="dimp">' + (n.kids.length ? '(no value — this node only has nodes below it)' : '(no value)') + '</pre>';
+  return h + '</div>';
+}
+
+const HELP_HTML = '<div class="pop" id="helppop"><h4>Pattern — one entry per subscript, separated by commas</h4><table>'
   + '<tr><td>(empty)</td><td>any value</td></tr>'
   + '<tr><td><code>"abc"</code> <code>5</code></td><td>exactly that value (text needs both quotes)</td></tr>'
   + '<tr><td><code>2:5</code> <code>:5</code> <code>2:</code></td><td>number from … to … (both ends included)</td></tr>'
@@ -201,11 +411,22 @@ const HELP_HTML = '<div class="pop" id="helppop"><h4>Filter syntax — one entry
   + '<tr><td><code>]"abc"</code> <code>\']"abc"</code></td><td>sorts after · does not sort after</td></tr>'
   + '<tr><td><code>\'="x"</code> <code>\'=5</code></td><td>is not</td></tr>'
   + '<tr><td><code>?3N</code> <code>\'?1A.AN</code></td><td>ObjectScript pattern match · no match</td></tr>'
-  + '<tr><td><code>{"abc","bbb",7,2:5}</code></td><td>any one of the listed values, ranges or prefixes</td></tr>'
+  + '<tr><td><code>{"abc","bbb",7,2:5}</code></td><td>any one of the listed values, ranges or prefixes (up to 100)</td></tr>'
   + '<tr><td><code>)</code> at the end</td><td>exactly that level; without it: that level and everything below</td></tr>'
   + '<tr><td>trailing comma</td><td>everything below, not the node itself</td></tr>'
   + '<tr><td><code>^["ACC"]g(…)</code></td><td>another namespace — selects it in the dropdown</td></tr>'
-  + '</table><div style="margin-top:4px">e.g. <code>^mtempTest(2:5,,["out"</code> · <code>^mtempTest({"abc","bbb"},)</code></div></div>';
+  + '</table><div style="margin-top:4px">e.g. <code>^mtempTest(2:5,,["out"</code> · <code>^mtempTest({"abc","bbb"},)</code></div>'
+  + '<h4 class="vf">Value filter — after the pattern write <code>=</code> and a rule on the value</h4>'
+  + '<div class="dim">$P splits the value by the delimiter chosen in <b>Split values by</b>. Only nodes with a value can match. At most 500,000 values are checked.</div><table>'
+  + '<tr><td><code>^mtemp(,400)=["abc"</code></td><td>the value contains abc — after = the same rules as a subscript: <code>"abc"</code> <code>5</code> <code>2:5</code> <code>&gt;100</code> <code>"ab"*</code> <code>\'=""</code> <code>?3N</code> <code>{"A","B"}</code></td></tr>'
+  + '<tr><td><code>=$P2="abc"</code> <code>=$P2=5</code> <code>=$P2={"",0}</code></td><td>piece 2 is abc · is 5 (also 05, 5.0) · is empty or 0</td></tr>'
+  + '<tr><td><code>=$P2["abc"</code> <code>=$P2\'["abc"</code></td><td>piece 2 contains · does not contain abc (no = before [ )</td></tr>'
+  + '<tr><td><code>=$P3=2:5</code> <code>=$P3=$P5:$P9</code> <code>=$P1&gt;100</code></td><td>piece 3 is a number from 2 to 5 · from piece 5 to piece 9; piece 1 &gt; 100 (also &lt; &lt;= &gt;=)</td></tr>'
+  + '<tr><td><code>=$P4\'=""</code> <code>=$P2]"M"</code> <code>=$P2?3N</code></td><td>piece 4 is not empty · sorts after M · matches a pattern</td></tr>'
+  + '<tr><td><code>=$P3&lt;$P4</code> <code>=$P1=$P6</code></td><td>compare two pieces (= \'= &lt; &lt;= &gt; &gt;= [ \'[ ] \'])</td></tr>'
+  + '<tr><td><code>=+$P4=0</code></td><td>as a number, like ObjectScript + : empty and any text are 0 too</td></tr>'
+  + '<tr><td><code>=($P3&lt;$P4)&amp;&amp;($P5=2)</code></td><td>and: &amp;&amp; (or &amp;) · or: || (or |) · not: ! (or \') · group with ( )</td></tr>'
+  + '</table><div style="margin-top:4px" class="dim">Limits per watch: 1,000 nodes (More doubles it, up to 50,000) · values over 20,000 characters are cut · about 800,000 characters · 200,000 subscripts scanned.</div></div>';
 const PLUG = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" stroke="currentColor"><path d="M5.5 1v3.5M10.5 1v3.5" stroke-width="1.6" stroke-linecap="round" fill="none"/><rect x="3.5" y="4.5" width="9" height="4.5" rx="1.5" stroke="none"/><path d="M8 9v2.5a2 2 0 0 0 2 2h3" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
 
 function activeConn() { return S.conns.find(c => c.id === S.active) || null; }
@@ -222,32 +443,46 @@ function renderTabs() {
   $('plus').onclick = () => vscode.postMessage({ type: 'connect' });
 }
 
-function resultsHtml(c, w, snap) {
-  const pr = parsePattern(w.pat);
-  if (!w.on) return '<div class="msg">This watch is switched off.</div>';
-  if (!pr.ok) return '<div class="msg bad">' + esc(pr.error) + '</div>';
-  const p = pr.pattern;
-  if (!snap) return '<div class="msg">Not loaded yet — press <b>⟳</b> or switch <b>Auto-refresh</b> on.</div>';
-  if (snap.error) return '<div class="msg bad">' + esc(snap.error) + '</div>';
-  if (!snap.exists) return '<div class="msg warn"><b>^' + esc(p.name) + '</b> doesn\'t exist in <b>' + esc(w.ns) + '</b> right now' + (comparing() && snap.oldCount ? ' (it had ' + snap.oldCount + ' matching nodes at the last refresh)' : '') + ' — still watching; it will show up when it\'s set.</div>';
-  const cmp = comparing();
-  const shown = snap.rows.filter(x => cmp || x.fl !== 'rem');     // with compare off, removed nodes are simply gone
-  if (!shown.length) return snap.scanLimit
-    ? '<div class="msg warn">No match in the first ' + SCAN_CAP + ' subscripts that were scanned — the scan stopped there. Narrow the pattern (a range, prefix or exact value on an earlier subscript is much cheaper).</div>'
-    : '<div class="msg">^' + esc(p.name) + ' exists, but no nodes match this pattern right now.</div>';
-  let h = '<div class="res">';
-  shown.forEach(({ r, fl, was }) => {
-    if (!cmp) { fl = null; was = null; }
-    const rk = w.id + '|' + keyOf(r.subs);
-    h += '<div class="r' + (fl ? ' ' + fl : '') + '"><span class="ref" dir="auto">' + esc(refTxt(p.name, r.subs)) + '</span>';
-    h += r.value === null ? '<span class="grp">has children</span>' : '<span class="eq">=</span>' + valHtml(r.value, r.valueCut, rk);
-    if (fl) h += '<span class="tag ' + fl + '">' + ({ new: 'new', chg: 'changed', rem: 'removed' })[fl] + '</span>' + (was != null ? '<span class="was">"' + esc(was) + '"</span>' : '');
-    h += '</div>';
-  });
-  h += '</div>';
-  if (snap.scanLimit) h += '<div class="more msg warn">Stopped after scanning ' + SCAN_CAP + ' subscripts — the rows above are only part of the matches. Narrow the pattern (a range, prefix or exact value on an earlier subscript is much cheaper).</div>';
-  if (snap.truncated) h += '<div class="more msg warn">Showing the first ' + w.limit + ' nodes. <button class="sec" data-more="' + w.id + '">Show more</button></div>';
-  return h;
+/* ---- Find: over the open watches of this server tab ---- */
+function computeHits(c) {
+  const prev = find.hits[find.i];
+  find.hits = []; find.set = new Set(); find.cur = null;
+  const q = find.text.toLowerCase();
+  if (!c || !q) { find.i = -1; return; }
+  for (const w of c.watches) {
+    const snap = snaps.get(c.id + ':' + w.id), pr = parsePattern(w.pat);
+    if (!w.on || !w.open || !snap || snap.error || !snap.exists || !pr.ok) continue;
+    for (const x of snap.rows) {
+      if (x.fl === 'rem' && !comparing()) continue;
+      const t = vis(refTxt(pr.pattern.name, x.r.subs)) + (x.r.value !== null ? '=' + vis(x.r.value) : '');
+      if (t.toLowerCase().includes(q)) { const key = keyOf(x.r.subs); find.hits.push({ wid: w.id, key }); find.set.add(w.id + '|' + key); }
+      if (find.hits.length >= 20000) break;
+    }
+  }
+  find.i = prev ? find.hits.findIndex(h => h.wid === prev.wid && h.key === prev.key) : -1;
+  if (find.i >= 0) find.cur = prev.wid + '|' + prev.key;
+}
+/** Opens the way down to a node (and draws past the caps if it has to), so it is on screen. */
+function reveal(c, wid, key) {
+  const k = c.id + ':' + wid, snap = snaps.get(k); if (!snap) return;
+  const n = treeOf(snap).byKey.get(key); if (!n) return;
+  for (let p = n.parent; p; p = p.parent) {
+    if (p.depth > 0) setOpen(k, p.key, true);
+    if (p.kids.indexOf(n) >= CHILD_CAP || p.kids.some((x, i) => i >= CHILD_CAP && (x === n || isAncestor(x, n)))) showAll.add(k + '|' + p.id);
+  }
+  const idx = snap.rows.findIndex(x => keyOf(x.r.subs) === key);
+  if (idx >= LINES_CAP) showAll.add(k + '|lines');
+}
+function isAncestor(a, n) { for (let p = n.parent; p; p = p.parent) if (p === a) return true; return false; }
+function goHit(dir) {
+  const c = activeConn(); if (!c || !find.hits.length) return;
+  find.i = (find.i + dir + find.hits.length) % find.hits.length;
+  if (find.i < 0) find.i = dir > 0 ? 0 : find.hits.length - 1;
+  const h = find.hits[find.i];
+  reveal(c, h.wid, h.key);
+  sel = { cid: c.id, wid: h.wid, key: h.key };
+  render();
+  const el = document.querySelector('.cur'); if (el) el.scrollIntoView({ block: 'center' });
 }
 
 function renderPane() {
@@ -256,6 +491,7 @@ function renderPane() {
     P.innerHTML = '<div class="empty"><b>No server connected.</b><br>Click <b>+ Connect to server</b> above, pick a server, and Global Watch opens a background connection to it.<br><span class="dim">Each server gets its own tab; closing a tab disconnects it. Nothing is read until you press ⟳ or switch Auto-refresh on.</span></div>';
     return;
   }
+  computeHits(c);
   const live = c.status === 'connected', can = live && c.watches.length > 0;
   const dr = drafts[c.id] || (drafts[c.id] = { ns: '', text: '', err: '' });
   let h = '<div class="bar">'
@@ -264,9 +500,13 @@ function renderPane() {
     + '<span class="cd dim" id="cd"></span>'
     + '<button class="ico' + (c.refreshing ? ' spin' : '') + '" id="now" title="' + (can ? 'Refresh now' : live ? 'Add a watch to enable refresh' : 'Not connected') + '" ' + (can && !c.refreshing ? '' : 'disabled') + '><span>⟳</span></button>'
     + '<button class="ico sec" id="disc" title="' + (live || c.status === 'connecting' ? 'Disconnect from ' + esc(c.label) : 'Reconnect to ' + esc(c.label)) + '">' + PLUG + '</button>'
+    + '<span class="find"><input type="text" id="fq" placeholder="Find…  (Ctrl+F)" value="' + esc(find.text) + '" spellcheck="false" title="Find in the references and values of the open watches — Enter: next, Shift+Enter: previous">'
+    + '<span class="n" id="fn">' + (find.text ? (find.hits.length ? (find.i >= 0 ? find.i + 1 : 0) + '/' + fmt(find.hits.length) : '0/0') : '') + '</span>'
+    + '<button class="ico sec" id="fprev" title="Previous match (Shift+Enter)" ' + (find.hits.length ? '' : 'disabled') + '>▲</button><button class="ico sec" id="fnext" title="Next match (Enter)" ' + (find.hits.length ? '' : 'disabled') + '>▼</button></span>'
     + '<span class="sp"></span>'
+    + '<span class="seg" title="Show the nodes as a tree or as zw lines"><button id="vTree" class="' + (treeView() ? 'on' : '') + '">Tree</button><button id="vLines" class="' + (treeView() ? '' : 'on') + '">Lines</button></span>'
     + '<label class="sw' + (comparing() ? ' on' : '') + '" id="swCmp" title="Mark nodes that are new, changed or removed since the previous refresh. Off = just show the current data."><i></i><span>Highlight changes</span></label>'
-    + '<label class="sw' + (S.opts.pieces ? ' on' : '') + '" id="swPieces"><i></i><span>Split values by</span></label>'
+    + '<label class="sw' + (S.opts.pieces ? ' on' : '') + '" id="swPieces" title="Show values split into pieces. $P in a value filter always uses this delimiter."><i></i><span>Split values by</span></label>'
     + '<select id="delim">' + ['*', '^', '|', '~', 'other'].map(d => '<option value="' + d + '"' + (S.opts.delim === d ? ' selected' : '') + '>' + (d === 'other' ? 'Other:' : d) + '</option>').join('') + '</select>'
     + '<input type="text" id="cdelim" placeholder="delim" style="width:56px" value="' + esc(S.opts.cdelim) + '"' + (S.opts.delim === 'other' ? '' : ' hidden') + '>'
     + '</div>';
@@ -279,7 +519,7 @@ function renderPane() {
   const nsOpts = nsList.slice(); if (pick && !nsOpts.includes(pick)) nsOpts.push(pick);
   h += '<div class="add"><div class="row"><select id="ns" ' + (live && nsList.length ? '' : 'disabled') + ' title="Namespace of this global">'
     + (nsOpts.length ? nsOpts.map(n => '<option value="' + esc(n) + '"' + (n === pick ? ' selected' : '') + '>' + esc(n) + (nsList.includes(n) || !live || nsList.length < 2 ? '' : ' (not listed)') + '</option>').join('') : '<option>' + (live ? 'loading…' : '—') + '</option>')
-    + '</select><input type="text" id="pat" placeholder=\'^global  or  ^global(2:5,,["out"  — Enter to add\' value="' + esc(dr.text) + '" ' + (live ? '' : 'disabled') + ' spellcheck="false"><button id="addb" ' + (live ? '' : 'disabled') + '>Add watch</button><button class="sec q" id="helpb" title="Filter syntax — what you can write in a pattern">?</button></div>'
+    + '</select><input type="text" id="pat" placeholder=\'^global   ^global(2:5,,["out"   ^global(1)=$P2="abc"  — Enter to add\' value="' + esc(dr.text) + '" ' + (live ? '' : 'disabled') + ' spellcheck="false"><button id="addb" ' + (live ? '' : 'disabled') + '>Add watch</button><button class="sec q" id="helpb" title="Pattern and value filter syntax">?</button></div>'
     + '<div class="err" id="err"' + (dr.err ? '' : ' hidden') + '>' + esc(dr.err) + '</div>'
     + '<div class="live" id="live"></div>'
     + (helpOpen ? HELP_HTML : '') + '</div>';
@@ -288,22 +528,31 @@ function renderPane() {
   c.watches.forEach(w => {
     const pr = parsePattern(w.pat), snap = snaps.get(c.id + ':' + w.id);
     const hot = snap && !snap.error && comparing() ? snap.rows.filter(r => r.fl).length : 0;
-    const cnt = !snap ? '–' : snap.error ? '!' : !snap.exists ? 'n/a' : snap.rows.filter(r => r.fl !== 'rem').length + (snap.truncated || snap.scanLimit ? '+' : '');
-    h += '<div class="watch" data-wid="' + w.id + '"><div class="wh"><span class="car">' + (w.open ? '▾' : '▸') + '</span><input type="checkbox" ' + (w.on ? 'checked' : '') + ' title="Enable / disable"><span class="ns">' + esc(w.ns) + '</span><code>' + esc(w.pat) + '</code><span class="mean">' + esc(pr.ok ? describePattern(pr.pattern) : pr.error) + '</span><span class="badge' + (snap && snap.error ? ' bad' : hot ? ' hot' : !snap || !snap.exists ? ' na' : '') + '">' + cnt + (hot ? ' · ' + hot + '↑' : '') + '</span><span class="x2" title="Remove">✕</span></div>'
+    const cnt = !snap ? '–' : snap.error ? '!' : !snap.exists ? 'n/a' : fmt(snap.rows.filter(r => r.fl !== 'rem').length) + (snap.stop ? '+' : '');
+    const has = w.open && snap && !snap.error && snap.exists && snap.rows.length;
+    h += '<div class="watch" data-wid="' + w.id + '"><div class="wh"><span class="car">' + (w.open ? '▾' : '▸') + '</span><input type="checkbox" ' + (w.on ? 'checked' : '') + ' title="Enable / disable"><span class="ns">' + esc(w.ns) + '</span><code>' + esc(w.pat) + '</code><span class="mean">' + esc(pr.ok ? describePattern(pr.pattern) : pr.error) + '</span>'
+      + (has && treeView() ? '<button class="wbtn" data-wact="open" title="Expand all">⊞</button><button class="wbtn" data-wact="close" title="Collapse all">⊟</button>' : '')
+      + (has ? '<button class="wbtn" data-wact="zw" title="Copy all the nodes as zw lines">Copy zw</button>' : '')
+      + '<span class="badge' + (snap && snap.error ? ' bad' : hot ? ' hot' : !snap || !snap.exists ? ' na' : '') + '">' + cnt + (hot ? ' · ' + hot + '↑' : '') + '</span><span class="x2" title="Remove">✕</span></div>'
       + (w.open ? resultsHtml(c, w, snap) : '') + '</div>';
   });
   h += '</div>';
+  h += detailsHtml(c);
   let nodes = 0, active = 0;
   c.watches.forEach(w => { if (w.on) { active++; const s = snaps.get(c.id + ':' + w.id); if (s && s.exists && !s.error) nodes += s.rows.filter(r => r.fl !== 'rem').length; } });
-  h += '<div class="foot"><span>' + esc(c.label) + ' · ' + esc(c.status) + (c.defNs ? ' · default namespace ' + esc(c.defNs) : '') + '</span><span>' + nodes + ' node(s) across ' + active + ' active watch(es)</span><span>' + (c.lastRefresh ? 'last refreshed ' + esc(c.lastRefresh) : 'never refreshed') + '</span><span>Node limit per watch: 500 at a time (Show more appears when it is reached)</span></div>';
+  h += '<div class="foot"><span>' + esc(c.label) + ' · ' + esc(c.status) + (c.defNs ? ' · default namespace ' + esc(c.defNs) : '') + '</span><span>' + fmt(nodes) + ' node(s) across ' + active + ' active watch(es)</span><span>' + (c.lastRefresh ? 'last refreshed ' + esc(c.lastRefresh) : 'never refreshed') + '</span><span>Up to 1,000 nodes per watch (More doubles it, up to 50,000) · values over 20,000 characters are cut · click a node for its details</span></div>';
   P.innerHTML = h;
 
   // wiring
   const post = m => vscode.postMessage(Object.assign({ cid: c.id }, m));
-  $('swCmp').onclick = () => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { compare: !comparing() }) });
-  $('swPieces').onclick = () => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { pieces: !S.opts.pieces }) });
-  $('delim').onchange = e => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { delim: e.target.value }) });
-  $('cdelim').oninput = e => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, { cdelim: e.target.value }) });
+  const setOpts = o => vscode.postMessage({ type: 'options', opts: Object.assign({}, S.opts, o) });
+  $('swCmp').onclick = () => setOpts({ compare: !comparing() });
+  $('swPieces').onclick = () => setOpts({ pieces: !S.opts.pieces });
+  $('vTree').onclick = () => setOpts({ view: 'tree' });
+  $('vLines').onclick = () => setOpts({ view: 'lines' });
+  $('delim').onchange = e => setOpts({ delim: e.target.value });
+  let dt = null;
+  $('cdelim').oninput = e => { const v = e.target.value; clearTimeout(dt); dt = setTimeout(() => setOpts({ cdelim: v }), 400); };
   $('secs').onchange = e => post({ type: 'setSecs', secs: +e.target.value });
   $('sw').onclick = () => { if (can) post({ type: 'setAuto', auto: !c.auto }); };
   $('now').onclick = () => post({ type: 'refresh' });
@@ -311,6 +560,14 @@ function renderPane() {
   if ($('rec')) $('rec').onclick = () => post({ type: 'reconnect' });
   $('ns').onchange = e => { dr.ns = e.target.value; updateLive(dr); };
   $('helpb').onclick = e => { e.stopPropagation(); helpOpen = !helpOpen; render(); };
+  let ft = null;
+  $('fq').oninput = e => { const v = e.target.value; clearTimeout(ft); ft = setTimeout(() => { find.text = v; find.i = -1; render(); }, 250); };
+  $('fq').onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(ft); if (find.text !== e.target.value) { find.text = e.target.value; find.i = -1; computeHits(c); } goHit(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { find.text = ''; find.i = -1; render(); }
+  };
+  $('fprev').onclick = () => goHit(-1);
+  $('fnext').onclick = () => goHit(1);
   updateLive(dr);
   $('pat').oninput = e => {
     const el = e.target;
@@ -340,14 +597,76 @@ function renderPane() {
   };
   $('addb').onclick = add; $('pat').onkeydown = e => { if (e.key === 'Enter') add(); };
   P.querySelectorAll('.watch').forEach(el => {
-    const wid = +el.dataset.wid;
-    el.querySelector('.car').onclick = () => post({ type: 'setWatch', wid, open: !c.watches.find(w => w.id === wid).open });
+    const wid = +el.dataset.wid, w = c.watches.find(x => x.id === wid);
+    el.querySelector('.car').onclick = () => post({ type: 'setWatch', wid, open: !w.open });
     el.querySelector('.wh input').onchange = e => post({ type: 'setWatch', wid, on: e.target.checked });
-    el.querySelector('.x2').onclick = () => post({ type: 'removeWatch', wid });
+    el.querySelector('.x2').onclick = () => { if (sel && sel.wid === wid) sel = null; post({ type: 'removeWatch', wid }); };
+    el.querySelectorAll('[data-wact]').forEach(b => b.onclick = e => watchAction(c, w, b.dataset.wact, b));
   });
   P.querySelectorAll('[data-more]').forEach(b => b.onclick = () => post({ type: 'more', wid: +b.dataset.more }));
-  P.querySelectorAll('[data-jk]').forEach(b => b.onclick = () => { const k = b.dataset.jk; expanded.has(k) ? expanded.delete(k) : expanded.add(k); render(); });
+  $('scroll').onclick = e => onResultsClick(c, e, false);
+  $('scroll').ondblclick = e => onResultsClick(c, e, true);
+  if ($('det')) $('det').onclick = e => { const b = e.target.closest('[data-d]'); if (b) detailAction(c, b.dataset.d, b); };
   tickCountdown();
+}
+
+function nodeFrom(c, el) {
+  const row = el.closest('[data-n]'); if (!row || row.dataset.n === '') return null;
+  const wid = +row.dataset.w, k = c.id + ':' + wid, snap = snaps.get(k); if (!snap) return null;
+  const n = treeOf(snap).nodes[+row.dataset.n];
+  return n ? { wid, k, n } : null;
+}
+function onResultsClick(c, e, dbl) {
+  const t = e.target;
+  const all = t.closest('[data-all]');
+  if (all) { showAll.add(c.id + ':' + all.dataset.w + '|' + all.dataset.all); render(); return; }
+  const al = t.closest('[data-alllines]');
+  if (al) { showAll.add(c.id + ':' + al.dataset.alllines + '|lines'); render(); return; }
+  const hit = nodeFrom(c, t); if (!hit) return;
+  const { wid, k, n } = hit;
+  const sid = c.id + ':' + wid;
+  if ((t.classList.contains('tg') || dbl) && n.kids.length && treeView()) {
+    const snap = snaps.get(sid), w = c.watches.find(x => x.id === wid), pr = parsePattern(w.pat);
+    setOpen(k, n.key, !isOpen(k, n, pr.ok ? pr.pattern.slots.length : 0, treeOf(snap)));
+    if (t.classList.contains('tg')) { render(); return; }
+  }
+  if (t.classList.contains('js')) detJson = true;
+  else if (!sel || sel.wid !== wid || sel.key !== n.key) detJson = false;
+  sel = { cid: c.id, wid, key: n.key };
+  render();
+}
+
+function flash(b) { if (!b) return; b.classList.add('copied'); setTimeout(() => b.classList.remove('copied'), 900); }
+function copy(text, what, b) { vscode.postMessage({ type: 'copy', text, what }); flash(b); }
+function zwLines(w, snap) {
+  const pr = parsePattern(w.pat); if (!pr.ok) return '';
+  return snap.rows.filter(x => x.fl !== 'rem' && x.r.value !== null)
+    .map(x => refTxt(pr.pattern.name, x.r.subs) + '=' + zwVal(x.r.value) + (x.r.valueCut ? '   (cut - ' + (x.r.valueLength ? fmt(x.r.valueLength) + ' chars' : 'longer') + ')' : '')).join('\n');
+}
+function watchAction(c, w, act, b) {
+  const k = c.id + ':' + w.id, snap = snaps.get(k); if (!snap) return;
+  if (act === 'zw') { copy(zwLines(w, snap), 'zw lines', b); return; }
+  const t = treeOf(snap), m = new Map();
+  t.nodes.forEach(n => { if (n.depth > 0 && n.kids.length) m.set(n.key, act === 'open'); });
+  treeOpen.set(k, m);
+  if (act === 'open') t.nodes.forEach(n => { if (n.kids.length > CHILD_CAP) showAll.add(k + '|' + n.id); });
+  render();
+}
+function detailAction(c, act, b) {
+  if (act === 'hide') { sel = null; render(); return; }
+  const w = c.watches.find(x => x.id === sel.wid), snap = w && snaps.get(c.id + ':' + w.id);
+  const pr = w && parsePattern(w.pat); if (!snap || !pr || !pr.ok) return;
+  const n = treeOf(snap).byKey.get(sel.key); if (!n) return;
+  const name = pr.pattern.name, ref = refTxt(name, n.subs), r = n.x && n.x.r;
+  if (act === 'cref') copy(ref, ref, b);
+  else if (act === 'cval' && r) copy(r.value, 'the value of ' + ref, b);
+  else if (act === 'czw' && r) copy(ref + '=' + zwVal(r.value), ref + ' as zw', b);
+  else if (act === 'json') { detJson = !detJson; render(); }
+  else if (act === 'njson') vscode.postMessage({ type: 'nodeJson', cid: c.id, ns: w.ns, name, subs: n.subs });
+  else if (act === 'watch') {
+    const pat = n.subs.length ? ref.slice(0, -1) : ref;      // no closing ): the node and everything below it
+    vscode.postMessage({ type: 'addWatch', cid: c.id, ns: w.ns, pat });
+  }
 }
 
 /** The grey line under the global field: the pattern in words (or what is wrong with it). */
@@ -358,8 +677,9 @@ function updateLive(dr) {
   const r = parsePattern(t);
   if (!r.ok) { el.textContent = r.error; el.className = 'live bad'; return; }
   const ns = r.pattern.namespace;
-  el.textContent = describePattern(r.pattern) + (ns !== undefined ? ' — in namespace ' + ns : '');
-  el.className = 'live';
+  const noDelim = filterPieces(r.pattern.filter).length && !delimNow();
+  el.textContent = describePattern(r.pattern) + (ns !== undefined ? ' — in namespace ' + ns : '') + (noDelim ? '   (choose a delimiter in "Split values by" for $P)' : '');
+  el.className = 'live' + (noDelim ? ' bad' : '');
 }
 
 function tickCountdown() {
@@ -372,13 +692,20 @@ function tickCountdown() {
 setInterval(tickCountdown, 500);
 // the ? popover closes on a click anywhere else or on Escape
 document.addEventListener('click', e => { if (helpOpen && !(e.target.closest && e.target.closest('#helppop'))) { helpOpen = false; render(); } });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && helpOpen) { helpOpen = false; render(); } });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F')) { const f = $('fq'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
+  if (e.key === 'F3') { e.preventDefault(); goHit(e.shiftKey ? -1 : 1); return; }
+  if (e.key !== 'Escape') return;
+  if (helpOpen) { helpOpen = false; render(); }
+  else if (sel && !(document.activeElement && /^(pat|fq)$/.test(document.activeElement.id))) { sel = null; render(); }
+});
 
 function render() {
   const a = document.activeElement, id = a && a.id, s = a && a.selectionStart, e = a && a.selectionEnd;
-  const sc = $('scroll') ? $('scroll').scrollTop : 0;
+  const sc = $('scroll') ? $('scroll').scrollTop : 0, sl = $('scroll') ? $('scroll').scrollLeft : 0, ds = $('det') ? $('det').scrollTop : 0;
   renderTabs(); renderPane();
-  if ($('scroll')) $('scroll').scrollTop = sc;
+  if ($('scroll')) { $('scroll').scrollTop = sc; $('scroll').scrollLeft = sl; }
+  if ($('det')) $('det').scrollTop = ds;
   if (id && $(id) && !$(id).disabled) { $(id).focus(); try { if (s != null) $(id).setSelectionRange(s, e); } catch (_) { } }
   const c = activeConn();
   if (wantFocus !== null) {
@@ -396,11 +723,12 @@ window.addEventListener('message', ev => {
     S = m.state;
     const live = new Set();
     S.conns.forEach(c => c.watches.forEach(w => live.add(c.id + ':' + w.id)));
-    [...snaps.keys()].forEach(k => { if (!live.has(k)) snaps.delete(k); });
+    [...snaps.keys()].forEach(k => { if (!live.has(k)) { snaps.delete(k); treeOpen.delete(k); } });
+    if (sel && !live.has(sel.cid + ':' + sel.wid)) sel = null;
     Object.keys(drafts).forEach(k => { if (!S.conns.some(c => c.id === +k)) delete drafts[k]; });
     render();
   } else if (m.type === 'result') {
-    applyResult(m.cid, m.wid, m.result, m.time); render();
+    applyResult(m.cid, m.wid, m.result, m.time, m.delim, m.limit); render();
   } else if (m.type === 'prefill') {
     // "Send to Global Watch" from the editor: fill the namespace and the global field, add nothing
     const dr = drafts[m.cid] || (drafts[m.cid] = { ns: '', text: '', err: '' });

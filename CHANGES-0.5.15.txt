@@ -1,0 +1,26 @@
+IRIS Terminal Bridge 0.5.15 - Data Inspector - Global Watch (the WB screen as an editor tab)
+
+Overwrite (8):
+  CHANGELOG.md
+  README.md
+  package.json                 (version + the new command "IRIS: Open Data Inspector - Global Watch")
+  package-lock.json
+  scripts/embed-media.js       (embeds the new page)
+  src/extension.ts             (registers the tab + JSON to the Data Inspector)
+  src/globalWatch.ts           (WB-style read: no in-between levels)
+  src/watchClient.ts
+
+Add (3):
+  media/globalInspector.html   (the page - the WB screen)
+  src/globalInspectorPanel.ts  (server / encoding, hidden session, reads)
+  src/globalInspectorHtml.ts   (generated from the page by npm run compile)
+
+Optional (a test, not part of the extension - skip it if you like):
+  scripts/globalinspector-selftest.js
+
+Nothing to delete.
+
+Build:  npm run compile   then   vsce package --skip-license
+
+Commit:
+  0.5.15: Data Inspector - Global Watch: the WBGlobalWatch screen as an editor tab (server + encoding, own session, tabs, value filter, tree/lines, find, details, JSON to the Data Inspector)

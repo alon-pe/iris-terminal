@@ -21,7 +21,9 @@ function valueTreeJs() { return transpile('valueTree.ts'); }
 const pages = [
     { html: 'globalWatch.html', out: 'globalWatchHtml.ts', name: 'GLOBAL_WATCH_HTML', inject: { '{{PATTERN_JS}}': patternJs } },
     { html: 'globalViewer.html', out: 'globalViewerHtml.ts', name: 'GLOBAL_VIEWER_HTML', inject: { '{{VALUE_TREE_JS}}': valueTreeJs } },
-    { html: 'locks.html', out: 'locksHtml.ts', name: 'LOCKS_HTML' }
+    { html: 'locks.html', out: 'locksHtml.ts', name: 'LOCKS_HTML' },
+    { html: 'globalJsonView.html', out: 'globalJsonViewHtml.ts', name: 'GLOBAL_JSON_VIEW_HTML' },
+    { html: 'globalInspector.html', out: 'globalInspectorHtml.ts', name: 'GLOBAL_INSPECTOR_HTML' }
 ];
 for (const pg of pages) {
     const src = path.join(root, 'media', pg.html);

@@ -935,24 +935,33 @@ function branchName(e, key) {
 // Open Branch as Entry: the branch becomes an entry of its own, as if it had been zw'd at the prompt - but it is
 // cut from this capture (nothing is typed or read again), so it works without a terminal at a prompt, after the
 // variable is gone, and for a global's JSON value. It is listed under the entry it came from.
-function openBranchAsEntry(e, key, n) {
+function openBranchAsEntry(e, key, n, asJson) {
     const name = branchName(e, key);
-    const had = entries.find(x => x.branchOf === e.id && x.global === name);
+    const had = entries.find(x => x.branchOf === e.id && x.global === name && !!x.fromJsonText === !!asJson);
     if (had) { selectedId = had.id; revealSel = true; persist(); render(); toast(name + ' is already open'); return; }
-    const clone = JSON.parse(JSON.stringify(n));
+    // a text value that holds JSON: its JSON, parsed - paths inside it reach it with {}.%FromJSON(<the value>)
+    const clone = asJson ? vtFromJson(asJson, '{}.%FromJSON(' + name + ')') : JSON.parse(JSON.stringify(n));
     const en = normalizeEntry({
         id: Date.now() + '-' + Math.random().toString(36).slice(2),
-        server: e.server, global: name, value: name + '=' + JSON.stringify(vtToJson(n)), time: e.time,
+        server: e.server, global: name, value: name + '=' + JSON.stringify(asJson ? vtToJson(clone) : vtToJson(n)), time: e.time,
         delimiter: '*', customDelim: '', flipped: e.flipped, pieceSearch: '', hideEmpty: false,
         kind: 'zw', tree: { t: 'node', k: [[name, clone]] },
         branchOf: e.id, branchLabel: name.startsWith(e.global) && name.length > e.global.length ? name.slice(e.global.length) : name
     });
+    if (asJson) en.fromJsonText = true;
     entries.unshift(en);
     if (kindFilter && !kindMatches(en)) kindFilter = '';
     pathKeys(e).forEach(k => openKeys.add(k));
     selectedId = en.id;
     revealSel = true;
     persist(); render();
+}
+/** A text value that holds a JSON object or array - parsed, else undefined. */
+function jsonInText(n) {
+    if (!n || n.t !== 'str' || typeof n.v !== 'string') return undefined;
+    const t = n.v.trim();
+    if (!/^[\[{]/.test(t)) return undefined;
+    try { const o = JSON.parse(t); return o !== null && typeof o === 'object' ? o : undefined; } catch { return undefined; }
 }
 function rowMenu(e, n, key, label, refresh) {
     const root = treeOf(e);
@@ -978,6 +987,13 @@ function rowMenu(e, n, key, label, refresh) {
         // Like Open as JSON in the bar above, but for this row's branch whatever is selected.
         items.push({ label: 'Open Branch as JSON', run: () => vscode.postMessage({ command: 'openJson', title: branchName(e, key), text: JSON.stringify(vtToJson(n), null, 2) }) });
         items.push({ label: 'Open Branch as Entry', run: () => openBranchAsEntry(e, key, n) });
+    }
+    // a value that is JSON text (an array item or property holding "{...}"): open that JSON
+    const inner = jsonInText(n);
+    if (inner !== undefined) {
+        items.push('-');
+        items.push({ label: 'Open JSON as JSON', run: () => vscode.postMessage({ command: 'openJson', title: branchName(e, key), text: JSON.stringify(inner, null, 2) }) });
+        items.push({ label: 'Open JSON as Entry', run: () => openBranchAsEntry(e, key, n, inner) });
     }
     return items;
 }

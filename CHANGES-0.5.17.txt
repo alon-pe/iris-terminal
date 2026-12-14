@@ -1,0 +1,16 @@
+IRIS Terminal Bridge 0.5.17 - Data Inspector: open a value that is JSON text (Open JSON as Entry / as JSON)
+
+Overwrite (6):
+  CHANGELOG.md
+  README.md
+  package.json
+  package-lock.json
+  media/globalViewer.html
+  src/globalViewerHtml.ts      (generated from the page by npm run compile)
+
+Nothing to add or delete.
+
+Build:  npm run compile   then   vsce package --skip-license
+
+Commit:
+  0.5.17: Data Inspector: Open JSON as Entry / as JSON on values that hold JSON text

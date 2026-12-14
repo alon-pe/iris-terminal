@@ -3,7 +3,7 @@
   "displayName": "IRIS Terminal Bridge",
   "description": "Auto-SSL Terminal Bridge for InterSystems",
   "publisher": "alonpe",
-  "version": "0.4.2",
+  "version": "0.5.18",
   "icon": "image/icon.png",
   "engines": {
     "vscode": "^1.95.0"
@@ -14,7 +14,9 @@
   "activationEvents": [
     "onLanguage:objectscript",
     "onLanguage:objectscript-class",
-    "onLanguage:objectscript-int"
+    "onLanguage:objectscript-int",
+    "onDebugResolve:iris-terminal",
+    "onDebugDynamicConfigurations:iris-terminal"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -52,6 +54,15 @@
       {
         "command": "iris-terminal.sendToGlobalWatch",
         "title": "IRIS: Send to Global Watch"
+      },
+      {
+        "command": "iris-terminal.globalJson.show",
+        "title": "IRIS: Show Global as JSON"
+      },
+      {
+        "command": "iris-terminal.openGlobalInspector",
+        "title": "IRIS: Open Data Inspector - Global Watch",
+        "icon": "$(eye)"
       },
       {
         "command": "iris-terminal.globalWatchShowQuery",
@@ -133,6 +144,31 @@
       {
         "command": "iris-terminal.openLastZw",
         "title": "IRIS: Open Last zw Output in Data Inspector"
+      },
+      {
+        "command": "iris-terminal.debugMethod",
+        "title": "IRIS: Debug"
+      },
+      {
+        "command": "iris-terminal.debug.showLog",
+        "title": "IRIS: Show Debug Log"
+      },
+      {
+        "command": "iris-terminal.debug.fix.setAndContinue",
+        "title": "Set and run line again",
+        "enablement": "!commentIsEmpty"
+      },
+      {
+        "command": "iris-terminal.debug.fix.addToWatch",
+        "title": "Add to Watch"
+      },
+      {
+        "command": "iris-terminal.debug.fix.stop",
+        "title": "Stop"
+      },
+      {
+        "command": "iris-terminal.debug.showOutput",
+        "title": "IRIS: Show Debug Output"
       }
     ],
     "keybindings": [
@@ -214,6 +250,22 @@
         {
           "command": "iris-terminal.snippet.tabSize.4.on",
           "when": "false"
+        },
+        {
+          "command": "iris-terminal.debugMethod",
+          "when": "false"
+        },
+        {
+          "command": "iris-terminal.debug.fix.setAndContinue",
+          "when": "false"
+        },
+        {
+          "command": "iris-terminal.debug.fix.addToWatch",
+          "when": "false"
+        },
+        {
+          "command": "iris-terminal.debug.fix.stop",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -266,6 +318,11 @@
           "command": "iris-terminal.sendToGlobalWatch",
           "when": "editorLangId =~ /objectscript/ || resourceScheme =~ /^isfs/",
           "group": "iris-terminal@2"
+        },
+        {
+          "command": "iris-terminal.globalJson.show",
+          "when": "editorLangId =~ /objectscript/ || resourceScheme =~ /^isfs/",
+          "group": "iris-terminal@3"
         }
       ],
       "view/item/context": [
@@ -356,6 +413,23 @@
           "when": "config.iris-terminal.snippets.tabSize != 4",
           "group": "1@4"
         }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "iris-terminal.debug.fix.setAndContinue",
+          "group": "inline@1",
+          "when": "commentController == iris-terminal.debugFix"
+        },
+        {
+          "command": "iris-terminal.debug.fix.addToWatch",
+          "group": "inline@2",
+          "when": "commentController == iris-terminal.debugFix"
+        },
+        {
+          "command": "iris-terminal.debug.fix.stop",
+          "group": "inline@3",
+          "when": "commentController == iris-terminal.debugFix"
+        }
       ]
     },
     "configuration": {
@@ -419,6 +493,77 @@
             "In its own floating window."
           ],
           "description": "Where the Data Inspector opens the first time. After that it stays wherever it is: a column you moved it to, or its floating window."
+        },
+        "iris-terminal.debug.lens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a \"Debug\" link above every label, function and ClassMethod in ObjectScript files. It starts this extension's debugger, where a value can be given to a variable from Watch (also one that has no value yet) and the Debug Console takes ObjectScript commands. While the InterSystems extension shows its own \"Debug\" link too, this one is named \"Debug (Terminal Bridge)\"; turn theirs off with objectscript.debug.debugThisMethod to have a single \"Debug\"."
+        },
+        "iris-terminal.debug.stepGranularity": {
+          "type": "string",
+          "enum": [
+            "command",
+            "line"
+          ],
+          "default": "command",
+          "enumDescriptions": [
+            "Step Over / Into / Out run one command.",
+            "Step Over / Into / Out run a whole line."
+          ],
+          "description": "How far the step buttons of the debugger go. Stepping by command needs IRIS 2023.1.5, 2024.1.1 or later; older servers always step by line."
+        },
+        "iris-terminal.debug.trace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Write every command sent to the server's debugger and every answer to the \"IRIS Debug\" log (Output panel, or IRIS: Show Debug Log). It can hold values of your variables; it stays on this computer."
+        },
+        "iris-terminal.debug.onUndefined": {
+          "type": "string",
+          "enum": [
+            "panel",
+            "editorField",
+            "inputBox",
+            "inline",
+            "off"
+          ],
+          "default": "panel",
+          "enumDescriptions": [
+            "Our own red box in the IRIS Debug tab of the bottom panel, which comes to the front: the stopped line, the error, NAME = with a one-line field, Set and run line again (Enter), Add to Watch, Stop. The line is marked red and the variable underlined.",
+            "VS Code's red error box under the line, and a small one-line field right on the variable in the code (VS Code's own inline field, the one F2 uses): Enter sets the value and runs the line again.",
+            "VS Code's red error box under the line, and a one-line field at the top of the window, with Add to Watch and Stop buttons.",
+            "A box in the editor under the line. In the regular VS Code this is a comment box (VS Code draws its frame and a multi-line field); the compact designed box needs VS Code Insiders.",
+            "Do not ask. Use Set Value in Watch, the Debug Console or the IRIS Debug terminal."
+          ],
+          "description": "What happens when the program being debugged stops on <UNDEFINED>: where the value for that variable is asked."
+        },
+        "iris-terminal.debug.outputTerminal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the \"IRIS Debug\" terminal with a debug session: the program's output as it runs, where it paused, and a prompt for ObjectScript commands while it is paused (like Studio's output window)."
+        },
+        "iris-terminal.globalJson.maxNodes": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "Show as JSON / Global viewer: the most nodes read from a global. A bigger global shows its first nodes and says so."
+        },
+        "iris-terminal.globalJson.maxValueLength": {
+          "type": "number",
+          "default": 4000,
+          "minimum": 100,
+          "maximum": 1000000,
+          "description": "Show as JSON: the most characters of one value; a longer value is cut and ends with …. Above about 5000, a Caché server without long strings can fail with <MAXSTRING> on values with Hebrew or other non-ASCII text."
+        },
+        "iris-terminal.globalWatch.statusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show \"^ Global Watch\" on the left of the status bar (opens IRIS: Open Data Inspector - Global Watch)."
+        },
+        "iris-terminal.globalJson.hover": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show as JSON: when the mouse rests on a global's name or subscript in ObjectScript code, show a \"Show as JSON\" link (opens the Global viewer). Off: use right-click > IRIS: Show Global as JSON."
         }
       }
     },
@@ -438,6 +583,11 @@
           "id": "iris-terminal-snippets",
           "title": "Snippets",
           "icon": "$(symbol-snippet)"
+        },
+        {
+          "id": "iris-terminal-debugvalue",
+          "title": "IRIS Debug",
+          "icon": "$(debug)"
         }
       ]
     },
@@ -446,8 +596,7 @@
         {
           "type": "webview",
           "id": "iris-terminal.fillIn",
-          "name": "Fill in variables",
-          "when": "iris-terminal.fillInActive"
+          "name": "Fill-in"
         }
       ],
       "iris-terminal-watch": [
@@ -461,6 +610,14 @@
         {
           "id": "iris-terminal.snippets",
           "name": "Snippets"
+        }
+      ],
+      "iris-terminal-debugvalue": [
+        {
+          "type": "webview",
+          "id": "iris-terminal.debugValue",
+          "name": "Undefined variable",
+          "when": "iris-terminal.debugValueWanted"
         }
       ]
     },
@@ -476,6 +633,105 @@
         "label": "Tab Width",
         "icon": "$(whitespace)"
       }
+    ],
+    "breakpoints": [
+      {
+        "language": "objectscript"
+      },
+      {
+        "language": "objectscript-class"
+      },
+      {
+        "language": "objectscript-int"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "iris-terminal",
+        "label": "IRIS Debug (Terminal Bridge)",
+        "languages": [
+          "objectscript",
+          "objectscript-class",
+          "objectscript-int"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "What to run: ##class(My.Class).Method(1,2) for a ClassMethod, or Label^ROUTINE(1,2) for a routine label."
+              },
+              "server": {
+                "type": "string",
+                "description": "Name of the server in intersystems.servers. Left out: the server of the file in the editor."
+              },
+              "namespace": {
+                "type": "string",
+                "description": "Namespace to run in. Left out: the namespace of the file in the editor."
+              },
+              "docUri": {
+                "type": "string",
+                "description": "Set by the Debug link: the document the session was started from."
+              }
+            }
+          },
+          "attach": {
+            "required": [
+              "processId"
+            ],
+            "properties": {
+              "processId": {
+                "type": [
+                  "string",
+                  "number"
+                ],
+                "description": "The number ($JOB) of the IRIS process to debug."
+              },
+              "server": {
+                "type": "string",
+                "description": "Name of the server in intersystems.servers. Left out: the server of the file in the editor."
+              },
+              "namespace": {
+                "type": "string",
+                "description": "Namespace of the process. Left out: the namespace of the file in the editor."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "iris-terminal",
+            "request": "launch",
+            "name": "IRIS Debug: ClassMethod",
+            "program": "##class(My.Package.Class).Method()"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "IRIS Debug: ClassMethod",
+            "description": "Debug a ClassMethod with IRIS Terminal Bridge",
+            "body": {
+              "type": "iris-terminal",
+              "request": "launch",
+              "name": "IRIS Debug: ${1:Method}",
+              "program": "##class(${2:My.Package.Class}).${1:Method}(${3})"
+            }
+          },
+          {
+            "label": "IRIS Debug: Routine label",
+            "description": "Debug a label of a routine with IRIS Terminal Bridge",
+            "body": {
+              "type": "iris-terminal",
+              "request": "launch",
+              "name": "IRIS Debug: ${1:Label}",
+              "program": "${1:Label}^${2:ROUTINE}(${3})"
+            }
+          }
+        ]
+      }
     ]
   },
   "scripts": {
@@ -486,10 +742,20 @@
   "devDependencies": {
     "@types/node": "22.x",
     "@types/vscode": "~1.95.0",
+    "@types/ws": "^8.18.2",
     "typescript": "^5.9.3"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/AlonPeleg/iris-terminal"
-  }
+    "url": "https://github.com/alon-pe/iris-terminal"
+  },
+  "dependencies": {
+    "@vscode/debugadapter": "^1.68.0",
+    "@vscode/debugprotocol": "^1.68.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "ws": "^8.23.0"
+  },
+  "enabledApiProposals": [
+    "editorInsets"
+  ]
 }

@@ -2,7 +2,7 @@
 // the auto-refresh timers and the messages to / from the webview (media/globalWatch.html).
 
 import * as vscode from 'vscode';
-import { NS_RE, parsePattern, splitNamespace, QueryResult } from './globalWatch';
+import { NS_RE, parsePattern, splitNamespace, QueryResult, Pattern, filterPieces } from './globalWatch';
 import { findGlobalReference } from './globalRef';
 import { resolveEditorServer, ObjectScriptConn } from './editorServer';
 import { WatchClient, WatchSslMode } from './watchClient';
@@ -18,7 +18,9 @@ export interface WatchDeps {
 export const GLOBAL_WATCH_VIEW_ID = 'iris-terminal.globalWatch';
 const STATE_KEY = 'iris-terminal.globalWatchState';
 const ENCODING_KEY = 'iris-terminal.globalWatchEncoding:';
-const PAGE = 500;
+const START_LIMIT = 1000;      // nodes per watch at first; More doubles it
+const MAX_LIMIT = 50000;
+const VALUE_LIMIT = 20000;     // characters of one value; a longer one comes back cut (with its full length)
 
 interface WatchDef { id: number; ns: string; pat: string; on: boolean; open: boolean; limit: number }
 
@@ -49,12 +51,12 @@ interface Conn {
     gen: number;
 }
 
-interface Options { pieces: boolean; delim: string; cdelim: string; compare: boolean }
+interface Options { pieces: boolean; delim: string; cdelim: string; compare: boolean; view: 'tree' | 'lines' }
 
 export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Disposable {
     private conns: Conn[] = [];
     private active: number | null = null;
-    private opts: Options = { pieces: false, delim: '*', cdelim: '', compare: true };
+    private opts: Options = { pieces: false, delim: '*', cdelim: '', compare: true, view: 'tree' };
     private nextCid = 1;
     private view?: vscode.WebviewView;
     private visible = false;
@@ -71,7 +73,7 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
                     id: s.id, serverId: s.serverId, label: s.label || s.serverId, host: s.host || '', user: s.user || '',
                     encoding: s.encoding === 'windows1255' ? 'windows1255' : 'utf8',
                     watches: (Array.isArray(s.watches) ? s.watches : []).map((w: any) => ({
-                        id: w.id, ns: String(w.ns), pat: String(w.pat), on: w.on !== false, open: w.open !== false, limit: PAGE
+                        id: w.id, ns: String(w.ns), pat: String(w.pat), on: w.on !== false, open: w.open !== false, limit: START_LIMIT
                     })),
                     secs: Math.min(3600, Math.max(1, Number(s.secs) || 10)), nextWid: s.nextWid || 1,
                     auto: false, status: 'disconnected', defNs: '', refreshing: false,
@@ -80,7 +82,7 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
             }
             this.nextCid = Math.max(saved.nextCid || 1, ...this.conns.map(c => c.id + 1), 1);
             this.active = this.conns.some(c => c.id === saved.active) ? saved.active : (this.conns[0]?.id ?? null);
-            if (saved.opts) this.opts = { pieces: !!saved.opts.pieces, delim: String(saved.opts.delim || '*'), cdelim: String(saved.opts.cdelim || ''), compare: saved.opts.compare !== false };
+            if (saved.opts) this.opts = { pieces: !!saved.opts.pieces, delim: String(saved.opts.delim || '*'), cdelim: String(saved.opts.cdelim || ''), compare: saved.opts.compare !== false, view: saved.opts.view === 'lines' ? 'lines' : 'tree' };
         }
     }
 
@@ -167,14 +169,29 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
                 if (this.pendingPrefill) { const p = this.pendingPrefill; this.pendingPrefill = undefined; this.post({ type: 'prefill', ...p }); }
                 return;
             case 'connect': await this.addConnection(); return;
-            case 'options':
+            case 'options': {
+                const before = this.delimiter();
                 this.opts = {
                     pieces: !!m.opts?.pieces,
                     delim: ['*', '^', '|', '~', 'other'].includes(m.opts?.delim) ? m.opts.delim : '*',
                     cdelim: String(m.opts?.cdelim ?? '').slice(0, 8),
-                    compare: m.opts?.compare !== false
+                    compare: m.opts?.compare !== false,
+                    view: m.opts?.view === 'lines' ? 'lines' : 'tree'
                 };
-                this.persist(); this.pushState(); return;
+                this.persist(); this.pushState();
+                // $P in a value filter splits by this delimiter: those watches have to be read again
+                if (this.delimiter() !== before) {
+                    for (const c of this.conns) {
+                        const ws = c.watches.filter(w => w.on && usesPieces(w.pat));
+                        if (c.status === 'connected' && ws.length && !c.refreshing) void this.refresh(c, undefined, ws.map(w => w.id));
+                    }
+                }
+                return;
+            }
+            case 'copy':
+                await vscode.env.clipboard.writeText(String(m.text ?? ''));
+                vscode.window.setStatusBarMessage('IRIS Global Watch: copied' + (m.what ? ' ' + String(m.what) : ''), 3000);
+                return;
         }
         const c = this.conn(m.cid);
         if (!c) return;
@@ -211,8 +228,14 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
             case 'more': {
                 const w = c.watches.find(x => x.id === m.wid);
                 if (!w) return;
-                w.limit += PAGE;
+                w.limit = Math.min(MAX_LIMIT, w.limit * 2);
                 await this.refresh(c, w.id);
+                return;
+            }
+            case 'nodeJson': {
+                // "Node as JSON": this node and everything below it, in the Global viewer (globalJsonFeature.ts)
+                const subs = Array.isArray(m.subs) ? m.subs.filter((x: any) => x && (x.t === 'n' || x.t === 's')).map((x: any) => ({ t: x.t, v: String(x.v) })) : [];
+                await vscode.commands.executeCommand('iris-terminal.globalJson.showNode', { serverId: c.serverId, namespace: String(m.ns || ''), name: String(m.name || ''), subs, encoding: c.encoding });
                 return;
             }
         }
@@ -233,7 +256,7 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
         }
         if (!NS_RE.test(ns)) return fail(`"${ns}" is not a valid namespace name`);
         if (c.watches.some(w => w.ns.toUpperCase() === ns.toUpperCase() && w.pat === pattern)) return fail('That namespace and pattern are already watched');
-        c.watches.push({ id: c.nextWid++, ns, pat: pattern, on: true, open: true, limit: PAGE });
+        c.watches.push({ id: c.nextWid++, ns, pat: pattern, on: true, open: true, limit: START_LIMIT });
         this.persist();
         this.pushState();
     }
@@ -314,12 +337,16 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
     }
 
     /** The server tab for serverId: the existing one, or a new (not yet connected) one. Undefined if the user backs out. */
-    private async ensureConnection(serverId: string): Promise<Conn | undefined> {
+    private async ensureConnection(serverId: string, knownEncoding?: string): Promise<Conn | undefined> {
         let c = this.conns.find(x => x.serverId.toLowerCase() === serverId.toLowerCase());
         if (c) return c;
         const entry = this.serverEntry(serverId);
         const display = entry?.description && String(entry.description).trim() !== '' ? String(entry.description) : serverId;
         let encoding = this.ctx.globalState.get<string>(ENCODING_KEY + serverId);
+        if (encoding !== 'utf8' && encoding !== 'windows1255' && (knownEncoding === 'utf8' || knownEncoding === 'windows1255')) {
+            encoding = knownEncoding;                     // the open terminal of that server already uses it
+            await this.ctx.globalState.update(ENCODING_KEY + serverId, encoding);
+        }
         if (encoding !== 'utf8' && encoding !== 'windows1255') {
             encoding = await this.askEncoding(serverId);
             if (!encoding) return undefined;
@@ -510,15 +537,19 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
 
     // ---- reading ---------------------------------------------------------------------------------
 
-    private async refresh(c: Conn, only?: number) {
+    /** What $P in a value filter splits by: the delimiter chosen beside "Split values by". */
+    private delimiter(): string { return this.opts.delim === 'other' ? this.opts.cdelim : this.opts.delim; }
+
+    private async refresh(c: Conn, only?: number, some?: number[]) {
         const client = c.client;
         if (c.status !== 'connected' || !client || c.refreshing) return;
-        const list = c.watches.filter(w => w.on && (only === undefined || w.id === only));
+        const list = c.watches.filter(w => w.on && (only === undefined || w.id === only) && (!some || some.includes(w.id)));
         if (list.length === 0) { this.schedule(c); this.pushState(); return; }
         c.refreshing = true;
         this.clearTimer(c);
         c.nextAt = undefined;
         this.pushState();
+        const delim = this.delimiter();
         try {
             for (const w of list) {
                 if (c.client !== client || client.status !== 'ready') break;
@@ -528,13 +559,13 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
                     result = { exists: false, truncated: false, rows: [], error: parsed.error };
                 } else {
                     try {
-                        result = await client.query(parsed.pattern, w.ns, w.limit);
+                        result = await client.query(parsed.pattern, w.ns, w.limit, VALUE_LIMIT, delim);
                     } catch (e: any) {
                         if (client.status !== 'ready') break;
                         result = { exists: false, truncated: false, rows: [], error: e?.message || String(e) };
                     }
                 }
-                this.post({ type: 'result', cid: c.id, wid: w.id, result, time: Date.now() });
+                this.post({ type: 'result', cid: c.id, wid: w.id, result, time: Date.now(), delim, limit: w.limit });
             }
         } finally {
             c.refreshing = false;
@@ -542,6 +573,33 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
             this.schedule(c);
             this.pushState();
         }
+    }
+
+    // ---- "Show as JSON": read a global for someone else -----------------------------------------------
+
+    /**
+     * Reads a global, or one node and everything below it, over this server's hidden connection (the one Global Watch
+     * uses: opened here if it is not, with the same password and encoding). Nothing is typed into a terminal.
+     * hint: the encoding and login of an open terminal on that server, so nothing has to be asked again.
+     */
+    async readTree(serverId: string, namespace: string | undefined, pattern: Pattern, limit: number, valueLimit: number,
+        hint?: { encoding?: string; login?: { user: string; password: string } }): Promise<{ result: QueryResult; namespace: string; server: string }> {
+        const c = await this.ensureConnection(serverId, hint?.encoding);
+        if (!c) throw new Error('cancelled');
+        const entry = this.serverEntry(c.serverId);
+        if (!c.pass && !entry?.password && hint?.login?.password) {
+            const user = entry?.username || c.user || hint.login.user;
+            if (user.toLowerCase() === hint.login.user.toLowerCase()) { c.user = user; c.pass = hint.login.password; c.passSource = 'manual'; }
+        }
+        if (c.status === 'connecting') {
+            for (let i = 0; i < 300 && c.status === 'connecting'; i++) await new Promise(r => setTimeout(r, 100));
+        }
+        if (c.status !== 'connected' || !c.client) await this.connect(c);
+        const client = c.client;
+        if (c.status !== 'connected' || !client) throw new Error(c.err || `could not connect to ${c.label}`);
+        const ns = (namespace || c.defNs || '').toUpperCase();
+        const result = await client.query(pattern, ns, limit, valueLimit);
+        return { result, namespace: ns, server: c.label };
     }
 
     // ---- commands --------------------------------------------------------------------------------
@@ -573,6 +631,11 @@ export class GlobalWatchManager implements vscode.WebviewViewProvider, vscode.Di
     }
 }
 
+function usesPieces(pat: string): boolean {
+    const r = parsePattern(pat);
+    return r.ok && filterPieces(r.pattern.filter).length > 0;
+}
+
 function makeNonce(): string {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let out = '';
@@ -580,8 +643,13 @@ function makeNonce(): string {
     return out;
 }
 
+let manager: GlobalWatchManager | undefined;
+/** The Global Watch manager, for features that read globals over its hidden connections (Show as JSON). */
+export function globalWatchManager(): GlobalWatchManager | undefined { return manager; }
+
 export function registerGlobalWatch(context: vscode.ExtensionContext, deps: WatchDeps): vscode.Disposable[] {
     const mgr = new GlobalWatchManager(context, deps);
+    manager = mgr;
     return [
         mgr,
         vscode.window.registerWebviewViewProvider(GLOBAL_WATCH_VIEW_ID, mgr, { webviewOptions: { retainContextWhenHidden: true } }),

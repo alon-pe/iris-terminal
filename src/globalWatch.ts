@@ -12,7 +12,7 @@
 // might insert into a long line are simply removed before parsing, which is safe because real line breaks
 // in values travel as \D; and \A; (hex 13 and 10).
 
-import { Item, Pattern, PatternSlot, NS_RE } from './patternSyntax';
+import { Item, Pattern, PatternSlot, NS_RE, FilterNode, filterPieces } from './patternSyntax';
 export * from './patternSyntax';
 
 // ---- ObjectScript generation ---------------------------------------------------------------------
@@ -47,9 +47,17 @@ export interface QueryOptions {
     namespace: string;      // namespace of the watch
     currentNamespace: string; // namespace the hidden session is in
     scanLimit?: number;     // most subscripts looked at (filters can scan a lot); default 200000
+    delim?: string;         // what $P in a value filter splits the value by
+    valueScanLimit?: number; // most values a value filter looks at; default 500000
+    charLimit?: number;     // stop once about this many characters were sent; default 800000
+    levels?: boolean;       // false: below a node, list only nodes with a value (not the levels in between) - as WB does
 }
 
 export const DEFAULT_SCAN_LIMIT = 200000;
+export const DEFAULT_VALUE_SCAN_LIMIT = 500000;
+export const DEFAULT_CHAR_LIMIT = 800000;
+/** Why a read stopped early: 1 the node limit, 2 the subscript scan limit, 3 the character limit, 4 the value-check limit. */
+export type StopCode = 0 | 1 | 2 | 3 | 4;
 
 // ---- the test applied to one subscript (variable v) by a filtered slot ----
 function itemTest(v: string, it: Item): string {
@@ -76,6 +84,58 @@ function slotTest(v: string, slot: Exclude<PatternSlot, null>): string {
     }
 }
 
+// ---- the value filter, as one ObjectScript condition on the value in zwv ----
+// Every part is in parentheses: ObjectScript reads operators strictly left to right, with no precedence.
+// Only quoted literals, numbers and checked ?patterns from the filter go into the code - never raw typed text.
+
+/** A value rule (as for a subscript, but on a value: a number is any number form - 05, 5.0 and 5 are all 5). */
+function valItem(x: string, it: Item): string {
+    switch (it.type) {
+        case 'n': return `($isvalidnum(${x})&&((+${x})=(+${numLit(it.value)})))`;
+        case 's': return `(${x}=${osString(it.value)})`;
+        case 'starts': return `($e(${x},1,$l(${osString(it.value)}))=${osString(it.value)})`;
+        case 'range': {
+            const parts = [`$isvalidnum(${x})`];
+            if (it.lo !== null) parts.push(it.loInc ? `((+${x})'<(+${numLit(it.lo)}))` : `((+${x})>(+${numLit(it.lo)}))`);
+            if (it.hi !== null) parts.push(it.hiInc ? `((+${x})'>(+${numLit(it.hi)}))` : `((+${x})<(+${numLit(it.hi)}))`);
+            return '(' + parts.join('&&') + ')';
+        }
+    }
+}
+function valRule(x: string, r: Exclude<PatternSlot, null>): string {
+    switch (r.type) {
+        case 'n': case 's': case 'starts': case 'range': return valItem(x, r);
+        case 'neq': return r.num ? `('${valItem(x, { type: 'n', value: r.value })})` : `(${x}'=${osString(r.value)})`;
+        case 'contains': return `(${x}${r.not ? "'" : ''}[${osString(r.value)})`;
+        case 'follows': return `(${x}${r.not ? "'" : ''}]${osString(r.value)})`;
+        case 'match': return `(${x}${r.not ? "'" : ''}?${r.value})`;
+        case 'list': return '(' + r.items.map(it => valItem(x, it)).join('||') + ')';
+    }
+}
+const CMP_OS: { [op: string]: string } = { '<=': "'>", '>=': "'<" };
+
+/** The value filter as an ObjectScript condition on zwv. D = the delimiter as ObjectScript code. */
+export function filterCondition(n: FilterNode, D: string): string {
+    switch (n.t) {
+        case 'and': return `(${filterCondition(n.a, D)}&&${filterCondition(n.b, D)})`;
+        case 'or': return `(${filterCondition(n.a, D)}||${filterCondition(n.b, D)})`;
+        case 'not': return `('${filterCondition(n.a, D)})`;
+    }
+    const piece = (k: number) => `$p(zwv,${D},${k})`;
+    let x = n.p ? piece(n.p) : 'zwv';
+    if (n.plus) x = `(+${x})`;
+    if (n.t === 'cmp') return `(${x}${CMP_OS[n.op] || n.op}${piece(n.q)})`;
+    if (n.t === 'prange') {
+        const parts = [`$isvalidnum(${x})`];
+        const end = (e: { piece: number } | { num: string }, cmp: string) =>
+            'piece' in e ? `($isvalidnum(${piece(e.piece)})&&((+${x})${cmp}(+${piece(e.piece)})))` : `((+${x})${cmp}(+${numLit(e.num)}))`;
+        if (n.lo) parts.push(end(n.lo, "'<"));
+        if (n.hi) parts.push(end(n.hi, "'>"));
+        return '(' + parts.join('&&') + ')';
+    }
+    return valRule(x, n.rule);
+}
+
 /** The ObjectScript program (one string, not yet split into lines) for one watch. */
 export function buildQueryProgram(p: Pattern, o: QueryOptions): string {
     const g = '^' + p.name;
@@ -83,15 +143,29 @@ export function buildQueryProgram(p: Pattern, o: QueryOptions): string {
     const scanLimit = Math.max(1, Math.floor(o.scanLimit ?? DEFAULT_SCAN_LIMIT));
     const ref = (i: number) => g + '(' + Array.from({ length: i }, (_, k) => 'zs' + (k + 1)).join(',') + ')';
 
-    // Writes one record. `src` = variable holding the node name, `depth` = how many subscripts to print,
-    // `withValue` = a real node (prints its value) or an intermediate level that holds no data of its own.
-    const record = (src: string, depth: string, withValue: boolean) =>
-        `s zwq=zwq+1 i zwq>${o.limit} { s zwt=1 } else { s zwo="@R" f zwj=1:1:${depth} { s zwu=$qs(${src},zwj) ${enc('zwu')}s zwo=zwo_"|"_$s(zwu=+zwu:"n",1:"s")_zwe } ` +
-        (withValue
-            ? `s zwd=$d(@${src}) i zwd#2 { s zwv=$g(@${src}) s zwl=$s($l(zwv)>${o.valueLimit}:1,1:0) s zwu=$e(zwv,1,${o.valueLimit}) ${enc('zwu')}s zwo=zwo_"|V"_zwe_$s(zwl:"\\T;",1:"") } else { s zwo=zwo_"|G" } `
-            : `s zwo=zwo_"|G" `) +
+    const F = p.filter;
+    if (F && filterPieces(F).length && !o.delim) throw new Error('Choose a delimiter in "Split values by" to use $P - the value is split by it');
+    const D = osString(o.delim ?? '');
+    const charLimit = Math.max(1, Math.floor(o.charLimit ?? DEFAULT_CHAR_LIMIT));
+    const valueScanLimit = Math.max(1, Math.floor(o.valueScanLimit ?? DEFAULT_VALUE_SCAN_LIMIT));
+
+    // Writes one record. `src` = variable holding the node name, `depth` = how many subscripts to print.
+    // kind: 'value' = a node whose value is already in zwv; 'level' = a level that holds no data of its own;
+    // 'node' = look at the node ($DATA) and write either.
+    // zwq counts the rows, zwh the characters (about), zwt says why the read stopped (see StopCode).
+    const withValue = (src: string) =>
+        `s zwl=$l(zwv) s zwu=$e(zwv,1,${o.valueLimit}) s zwh=zwh+$l(zwu)+$l(${src})+20 ${enc('zwu')}s zwo=zwo_"|V"_zwe_$s(zwl>${o.valueLimit}:"\\T"_zwl_";",1:"") `;
+    const noValue = (src: string) => `s zwh=zwh+$l(${src})+20 s zwo=zwo_"|G" `;
+    const record = (src: string, depth: string, kind: 'value' | 'level' | 'node') =>
+        `s zwq=zwq+1 i zwq>${o.limit} { s zwt=1 } elseif zwh>${charLimit} { s zwt=3 } else { s zwo="@R" f zwj=1:1:${depth} { s zwu=$qs(${src},zwj) ${enc('zwu')}s zwo=zwo_"|"_$s(zwu=+zwu:"n",1:"s")_zwe } ` +
+        (kind === 'value' ? withValue(src)
+            : kind === 'level' ? noValue(src)
+                : `s zwd=$d(@${src}) i zwd#2 { s zwv=$g(@${src}) ${withValue(src)}} else { ${noValue(src)}} `) +
         `w zwo } `;
-    const emit = record('zwn', '$ql(zwn)', true);
+    // One node: with a value filter only a node that holds a value that passes it (and every value looked at counts).
+    const emit = F
+        ? `s zwd=$d(@zwn) i zwd#2 { s zwz=zwz+1 i zwz>${valueScanLimit} { s zwt=4 } else { s zwv=$g(@zwn) i ${filterCondition(F, D)} { ${record('zwn', '$ql(zwn)', 'value')}} } } `
+        : record('zwn', '$ql(zwn)', 'node');
 
     // Everything below the node in zwn. $QUERY only returns nodes that hold data, so the levels in between
     // (which hold only children) are printed as they are first passed: zwc = first subscript that differs
@@ -99,7 +173,7 @@ export function buildQueryProgram(p: Pattern, o: QueryOptions): string {
     const below = (base: number) =>
         `f { s zwr=$q(@zwr) q:zwr=""  q:$e(zwr,1,$l(zwp))'=zwp  q:zwt  ` +
         `s zwc=1 f { q:zwc>$ql(zwr)  q:$qs(zwr,zwc)'=$s(zwc>$ql(zwb):"",1:$qs(zwb,zwc))  s zwc=zwc+1 } ` +
-        `f zwi=$s(zwc>${base}:zwc,1:${base + 1}):1:$ql(zwr)-1 { ${record('zwr', 'zwi', false)}} ` +
+        (F || o.levels === false ? '' : `f zwi=$s(zwc>${base}:zwc,1:${base + 1}):1:$ql(zwr)-1 { ${record('zwr', 'zwi', 'level')}} `) +
         `q:zwt  s zwn=zwr ${emit}s zwb=zwr } `;
     const descend = `s zwr=zwn,zwb=zwn,zwp=$e(zwn,1,$l(zwn)-1)_"," ${below(K)}`;
 
@@ -107,7 +181,8 @@ export function buildQueryProgram(p: Pattern, o: QueryOptions): string {
     const guard = `s zwy=zwy+1 i zwy>${scanLimit} { s zwt=2 q } `;
     const levels = (i: number): string => {
         if (i > K) {
-            const node = `s zwn=$na(${ref(K)}) ${emit}`;
+            // WB lists the pattern's own node, when the pattern is open, only if it holds a value
+            const node = `s zwn=$na(${ref(K)}) ` + (o.levels === false && !p.closed ? `i $d(@zwn)#2 { ${emit}} ` : emit);
             return p.closed ? node : node + descend;
         }
         const slot = p.slots[i - 1];
@@ -146,7 +221,7 @@ export function buildQueryProgram(p: Pattern, o: QueryOptions): string {
     const switched = o.namespace.toUpperCase() !== o.currentNamespace.toUpperCase();
     const zn = switched ? `zn ${osString(o.namespace)} ` : '';
     const back = switched ? `zn ${osString(o.currentNamespace)} ` : '';
-    return `s zwq=0,zwt=0,zwy=0 w ${marker(o.id, 'B')} try { ${zn}${body}w ${marker(o.id, 'E|')}_$s($d(${g}):1,1:0)_"|"_zwt } ` +
+    return `s zwq=0,zwt=0,zwy=0,zwz=0,zwh=0 w ${marker(o.id, 'B')} try { ${zn}${body}w ${marker(o.id, 'E|')}_$s($d(${g}):1,1:0)_"|"_zwt } ` +
         ERR_PART(o.id) + back + `w ${marker(o.id, 'Z')}`;
 }
 
@@ -194,11 +269,12 @@ export function unescapeText(s: string, encoding: string): string {
 }
 
 export interface WatchSub { t: 'n' | 's'; v: string }
-export interface WatchRow { subs: WatchSub[]; value: string | null; valueCut?: boolean }
+export interface WatchRow { subs: WatchSub[]; value: string | null; valueCut?: boolean; valueLength?: number }
 export interface QueryResult {
     exists: boolean;
-    truncated: boolean;
-    scanLimit?: boolean;      // stopped after looking at the most subscripts allowed; the rows are partial
+    truncated: boolean;       // stopped at the node limit (or the character limit): there are more nodes
+    scanLimit?: boolean;      // stopped after looking at the most subscripts (or values) allowed; the rows are partial
+    stop?: StopCode;          // exactly why it stopped (0 = it read everything)
     rows: WatchRow[];
     error?: string;
 }
@@ -222,14 +298,18 @@ export function parseQueryOutput(payload: string, id: number, encoding: string):
         const subs: WatchSub[] = fields.map(f => ({ t: f[0] === 'n' ? 'n' as const : 's' as const, v: unescapeText(f.slice(1), encoding) }));
         if (last[0] === 'V') {
             const raw = last.slice(1);
-            const cut = raw.endsWith('\\T;');
-            return { subs, value: unescapeText(cut ? raw.slice(0, -3) : raw, encoding), valueCut: cut || undefined };
+            const cut = /\\T(\d*);$/.exec(raw);      // \T<full length>; = the value was cut
+            if (!cut) return { subs, value: unescapeText(raw, encoding) };
+            const row: WatchRow = { subs, value: unescapeText(raw.slice(0, cut.index), encoding), valueCut: true };
+            if (cut[1]) row.valueLength = Number(cut[1]);
+            return row;
         }
         return { subs, value: null };
     });
-    return trunc === '2'
-        ? { exists: exists === '1', truncated: false, scanLimit: true, rows }
-        : { exists: exists === '1', truncated: trunc === '1', rows };
+    const stop = (['1', '2', '3', '4'].includes(trunc) ? Number(trunc) : 0) as StopCode;
+    const res: QueryResult = { exists: exists === '1', truncated: stop === 1 || stop === 3, rows, stop };
+    if (stop === 2 || stop === 4) res.scanLimit = true;
+    return res;
 }
 
 export function parseNamespaces(payload: string, id: number, encoding: string): { names: string[]; error?: string } {

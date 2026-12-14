@@ -237,3 +237,76 @@ export function findGlobalReference(line: string, from: number, to: number): Glo
     }
     return { kind: 'none', reason: 'nothing' };
 }
+
+// ---- the parts of a reference, with where they are on the line (for "Show as JSON") ---------------
+
+export interface SlotSpan { text: string; start: number; end: number }     // a subscript as written, trimmed; end exclusive
+export interface GlobalSpans {
+    name: string;
+    namespace?: string;
+    start: number;          // the ^
+    nameStart: number;
+    nameEnd: number;
+    slots: SlotSpan[];      // in order; empty for ^name alone
+    end: number;            // one past the reference (its ) when closed)
+}
+
+/** The (…) after a global with each subscript's place on the line. */
+function slotSpans(line: string, open: number): SlotSpan[] {
+    const out: SlotSpan[] = [];
+    let from = open + 1;
+    let inStr = false;
+    let depth = 0;
+    const push = (to: number) => {
+        const raw = line.slice(from, to);
+        const lead = raw.length - raw.trimStart().length;
+        const text = raw.trim();
+        out.push({ text, start: from + lead, end: from + lead + text.length });
+    };
+    for (let i = open + 1; i < line.length; i++) {
+        const ch = line[i];
+        if (inStr) { if (ch === '"') { if (line[i + 1] === '"') i++; else inStr = false; } continue; }
+        if (ch === '"') { inStr = true; continue; }
+        if (ch === '(') { depth++; continue; }
+        if (ch === ')') { if (depth === 0) { push(i); return out; } depth--; continue; }
+        if (ch === ',' && depth === 0) { push(i); from = i + 1; }
+    }
+    push(line.length);
+    return out;
+}
+
+/** Every global reference on the line (not routine calls, not ^||private, not in comments), with its parts' places. */
+export function globalSpans(line: string): GlobalSpans[] {
+    const out: GlobalSpans[] = [];
+    for (const r of scan(line)) {
+        if (r.inComment || r.result.kind !== 'global' || r.nameStart === undefined) continue;
+        const g = r.result;
+        out.push({
+            name: g.name, namespace: g.namespace, start: r.caret, nameStart: r.nameStart, nameEnd: r.nameStart + g.name.length,
+            slots: r.open !== undefined && r.open >= 0 ? slotSpans(line, r.open) : [], end: r.end
+        });
+    }
+    return out;
+}
+
+/**
+ * What a click / cursor at `col` asks for: the reference it is in and how many subscripts to keep.
+ *  - on the ^ or the name (or the namespace part): the whole global (depth 0)
+ *  - in the n-th subscript: the first n subscripts (that node and everything below it)
+ *  - on a comma, a paren or a space between subscripts: the subscripts before that point
+ * Nested references (^a(^b(1))): the innermost one under the column.
+ */
+export function globalTargetAt(line: string, col: number): { ref: GlobalSpans; depth: number } | undefined {
+    const hits = globalSpans(line).filter(g => col >= g.start && col <= g.end);
+    if (!hits.length) return undefined;
+    hits.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+    const ref = hits[0];
+    if (col < ref.nameEnd) return { ref, depth: 0 };
+    let depth = 0;
+    for (let i = 0; i < ref.slots.length; i++) {
+        const s = ref.slots[i];
+        if (col >= s.start && col <= s.end && s.text !== '') return { ref, depth: i + 1 };
+        if (col > s.end) depth = i + 1;
+    }
+    return { ref, depth: Math.min(depth, ref.slots.length) };
+}

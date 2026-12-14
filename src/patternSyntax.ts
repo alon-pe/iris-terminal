@@ -18,6 +18,15 @@
 //     {"abc","bbb",7,2:5,"x"*}   any one of the listed values / ranges / prefixes
 // No closing ) = "that level and everything below"; a closing ) = exactly that level.
 // A namespace may lead the reference:  ^["ACC"]g(...)   or   ^|"ACC"|g(...)
+//
+// A value filter may follow the pattern after =  (the same language as the WB Global Watch page):
+//     ^g(,400)=["abc"         a rule on the whole value - the same rules as a subscript
+//     =$P2="abc"  =$P2=5  =$P2={"",0}  =$P2["abc"  =$P2'["abc"  =$P3=2:5  =$P1>100  =$P4'=""  =$P2]"M"  =$P2?3N
+//     =$P3=$P5:$P9           a number range whose ends are pieces (or numbers)
+//     =$P3<$P4  =$P1=$P6     two pieces compared:  = '= < <= > >= [ '[ ] ']
+//     =+$P4=0                the piece as a number (ObjectScript +)
+//     =($P3<$P4)&&($P5=2)    && (or &), || (or |), ! (or '), ( )
+// $P splits the value by the delimiter chosen in the page. Only nodes that hold a value can match.
 
 export type Item =
     | { type: 'n'; value: string }
@@ -34,11 +43,23 @@ export type PatternSlot =
     | { type: 'match'; value: string; not: boolean }
     | { type: 'list'; items: Item[] };
 
+export type CmpOp = '=' | "'=" | '<' | '<=' | '>' | '>=' | '[' | "'[" | ']' | "']";
+/** One end of a range whose ends may be pieces:  $P3=$P5:9  */
+export type FilterEnd = { piece: number } | { num: string };
+/** The value filter as a tree. p = the piece it looks at (0 = the whole value); plus = taken as a number (+$P2). */
+export type FilterNode =
+    | { t: 'and' | 'or'; a: FilterNode; b: FilterNode }
+    | { t: 'not'; a: FilterNode }
+    | { t: 'cond'; p: number; plus: boolean; rule: Exclude<PatternSlot, null> }
+    | { t: 'cmp'; p: number; plus: boolean; op: CmpOp; q: number }
+    | { t: 'prange'; p: number; plus: boolean; lo: FilterEnd | null; hi: FilterEnd | null };
+
 export interface Pattern {
     name: string;            // global name without the ^
     namespace?: string;      // from ^["NS"]name, if the reference carries one
     slots: PatternSlot[];    // empty = the whole global
     closed: boolean;         // true: exactly slots.length levels; false: that level and everything below
+    filter?: FilterNode;     // the value filter (after =), if there is one
 }
 
 export type PatternResult = { ok: true; pattern: Pattern } | { ok: false; error: string };
@@ -237,9 +258,20 @@ export function parsePattern(text: string): PatternResult {
     const m = /^\^(%?[A-Za-z][A-Za-z0-9.]*)([\s\S]*)$/.exec(t);
     if (!m) return { ok: false, error: 'A pattern must start with ^ and a global name, e.g. ^mtemp' };
     const name = m[1];
-    let rest = m[2];
-    const base = (slots: PatternSlot[], closed: boolean): PatternResult =>
-        ({ ok: true, pattern: namespace !== undefined ? { name, namespace, slots, closed } : { name, slots, closed } });
+    let rest = m[2].replace(/^\s+/, '');
+    let filterText: string | undefined;
+    const base = (slots: PatternSlot[], closed: boolean): PatternResult => {
+        const pattern: Pattern = namespace !== undefined ? { name, namespace, slots, closed } : { name, slots, closed };
+        if (filterText !== undefined) {
+            if (filterText === '') return { ok: false, error: 'Write a condition after =, like =["abc" or =$P2="abc"' };
+            const f = parseFilter(filterText);
+            if (!f.ok) return { ok: false, error: 'Value filter: ' + f.error };
+            pattern.filter = f.filter;
+        }
+        return { ok: true, pattern };
+    };
+    // the whole global with a value filter:  ^g=["abc"
+    if (rest[0] === '=') { filterText = rest.slice(1).trim(); return base([], false); }
     if (rest === '') return base([], false);
     if (rest[0] !== '(') return { ok: false, error: 'Expected ( after the global name' };
     rest = rest.slice(1);
@@ -261,11 +293,15 @@ export function parsePattern(text: string): PatternResult {
             if (c === '}') { depth--; cur += c; continue; }
             if (c === ')') {
                 if (depth > 0) { depth--; cur += c; continue; }
-                if (rest.slice(i + 1).trim() !== '') return { ok: false, error: 'Nothing is allowed after the closing )' };
+                const after = rest.slice(i + 1).trim();
                 closed = true;
+                if (after[0] === '=') filterText = after.slice(1).trim();
+                else if (after !== '') return { ok: false, error: 'After the closing ) only a value filter may come, like =["abc" or =$P2="abc"' };
                 break;
             }
             if (c === ',' && depth === 0) { rawSlots.push(cur); cur = ''; continue; }
+            // an = here ends the subscripts and starts the value filter - unless it belongs to '= <= >= of this subscript
+            if (c === '=' && depth === 0 && splitsAtEq(cur)) { filterText = rest.slice(i + 1).trim(); break; }
         }
         cur += c;
     }
@@ -321,6 +357,10 @@ function describeSlot(s: Exclude<PatternSlot, null>, o: string): string {
 }
 
 export function describePattern(p: Pattern): string {
+    return describeSubscripts(p) + (p.filter ? '  -  value: ' + describeFilter(p.filter) : '');
+}
+
+function describeSubscripts(p: Pattern): string {
     if (p.slots.length === 0) return 'Everything in the global';
     const L = p.slots.length;
     const conds: string[] = [];
@@ -329,4 +369,172 @@ export function describePattern(p: Pattern): string {
     if (p.closed) return 'Level ' + L + ' only' + cond;
     if (p.slots[L - 1] === null && L > 1) return 'Everything below level ' + (L - 1) + ', not that node itself' + cond;
     return 'That node and everything below it' + cond;
+}
+
+// ---- the value filter ----------------------------------------------------------------------------
+
+function splitsAtEq(cur: string): boolean {
+    const x = cur.trim();
+    return x === '' || "'<>".indexOf(x[x.length - 1]) < 0;
+}
+
+const PIECE = /^\$P(\d+)$/i;
+const OPS = ["'=", '<=', '>=', "'[", "']", "'?", '=', '<', '>', '[', ']', '?'];
+
+type FilterResult = { ok: true; filter: FilterNode } | { ok: false; error: string };
+
+/** The text after = -> the filter tree, or the error in words (the same messages as the WB page). */
+export function parseFilter(text: string): FilterResult {
+    const S = text;
+    let I = 0;
+    let E = '';
+    const ws = () => { while (S[I] === ' ' || S[I] === '\t') I++; };
+    const fail = (m: string): null => { if (!E) E = m; return null; };
+
+    function or(): FilterNode | null {
+        let l = and(); if (!l) return null;
+        for (;;) {
+            ws();
+            if (S.startsWith('||', I)) I += 2; else if (S[I] === '|') I++; else break;
+            const r = and(); if (!r) return null;
+            l = { t: 'or', a: l, b: r };
+        }
+        return l;
+    }
+    function and(): FilterNode | null {
+        let l = not(); if (!l) return null;
+        for (;;) {
+            ws();
+            if (S.startsWith('&&', I)) I += 2; else if (S[I] === '&') I++; else break;
+            const r = not(); if (!r) return null;
+            l = { t: 'and', a: l, b: r };
+        }
+        return l;
+    }
+    function not(): FilterNode | null {
+        ws();
+        const c = S[I], c2 = S[I + 1];
+        if (c === '!' || (c === "'" && c2 !== undefined && "($!'".indexOf(c2) >= 0)) {
+            I++;
+            const a = not(); if (!a) return null;
+            return { t: 'not', a };
+        }
+        if (c === '(') {
+            I++;
+            const a = or(); if (!a) return null;
+            ws();
+            if (S[I] !== ')') return fail('Missing ) - every ( needs a closing )');
+            I++;
+            return a;
+        }
+        return cond();
+    }
+    function cond(): FilterNode | null {
+        ws();
+        let p = 0, plus = false;
+        if (S[I] === '+' && S.slice(I + 1, I + 3).toUpperCase() === '$P') { plus = true; I++; }
+        if (S.slice(I, I + 2).toUpperCase() === '$P') {
+            let j = I + 2, d = '';
+            while (j < S.length && S[j] >= '0' && S[j] <= '9') d += S[j++];
+            if (!(Number(d) >= 1)) return fail('$P needs a piece number, like $P3');
+            p = Number(d); I = j;
+        }
+        // the rule: up to & | or an unmatched ) - outside quotes
+        let raw = '', inQ = false, dep = 0;
+        while (I < S.length) {
+            const c = S[I];
+            if (c === '"') inQ = !inQ;
+            else if (!inQ) {
+                if (c === '&' || c === '|') break;
+                if (c === '(' || c === '{') dep++;
+                else if (c === ')' || c === '}') { if (dep === 0) break; dep--; }
+            }
+            raw += c; I++;
+        }
+        raw = raw.trim();
+        if (raw === '') return fail(p ? 'After $P' + p + ' write a condition, like $P' + p + '="abc"' : 'Write a condition, like ["abc" or $P2="abc"');
+        if (p) {
+            const op = OPS.find(x => raw.startsWith(x));
+            if (!op) return fail('After $P' + p + ' write = \'= < <= > >= [ ] or ?  - like $P' + p + '="abc"');
+            const rest = raw.slice(op.length).trim();
+            const pm = PIECE.exec(rest);
+            if (pm) {                                                   // two pieces:  $P3<$P4
+                if (op === '?' || op === "'?") return fail("A pattern (?) can't be compared with a piece");
+                const q = Number(pm[1]);
+                if (q < 1) return fail('$P needs a piece number, like $P3');
+                return { t: 'cmp', p, plus, op: op as CmpOp, q };
+            }
+            if (op === '=') {
+                raw = rest;
+                if (raw === '') return fail('After $P' + p + '= write a value, like $P' + p + '="abc", $P' + p + '=5 or $P' + p + '=2:5');
+                // = is for a value only:  contains is $P2["abc" (no =), not is $P2'="abc"
+                if ("[]?'<>=".indexOf(raw[0]) >= 0) return fail('After $P' + p + '= write a value, like $P' + p + '="abc" or $P' + p + '=2:5  -  contains: $P' + p + '["abc"  (no =)');
+                // a range with a piece as an end:  $P3=$P5:$P9   $P3=0:$P9
+                if (raw.indexOf(':') >= 0 && raw.toUpperCase().indexOf('$P') >= 0 && raw.split(':').length === 2) {
+                    const [lo, hi] = raw.split(':').map(x => x.trim());
+                    for (const x of [lo, hi]) {
+                        if (x !== '' && !NUM.test(x) && !PIECE.test(x)) return fail('A range end must be a number or a piece, like $P' + p + '=$P5:$P9 or $P' + p + '=0:$P9');
+                    }
+                    if (lo === '' && hi === '') return fail('A range needs at least one end, like $P' + p + '=$P5:');
+                    const end = (x: string): FilterEnd | null | false => {
+                        if (x === '') return null;
+                        const em = PIECE.exec(x);
+                        if (em) return Number(em[1]) >= 1 ? { piece: Number(em[1]) } : false;
+                        return { num: x };
+                    };
+                    const L = end(lo), H = end(hi);
+                    if (L === false || H === false) return fail('$P needs a piece number, like $P3');
+                    return { t: 'prange', p, plus, lo: L, hi: H };
+                }
+            }
+        }
+        // a rule - the same as for a subscript
+        const r = parseSlot(raw);
+        if (!r.ok) return fail((p ? '$P' + p : 'The value') + ': ' + r.error);
+        if (r.slot === null) return fail('Write a condition, like ["abc" or $P2="abc"');
+        return { t: 'cond', p, plus, rule: r.slot };
+    }
+
+    const root = or();
+    if (root && !E) {
+        ws();
+        if (I < S.length) E = S[I] === ')' ? 'There is a ) without a (' : 'Unexpected text: ' + S.slice(I, I + 31);
+    }
+    if (E || !root) return { ok: false, error: E || 'Write a condition, like ["abc" or $P2="abc"' };
+    return { ok: true, filter: root };
+}
+
+/** The pieces a filter looks at (to mark them on screen), in order. */
+export function filterPieces(f: FilterNode | undefined): number[] {
+    const out = new Set<number>();
+    const walk = (n: FilterNode) => {
+        switch (n.t) {
+            case 'and': case 'or': walk(n.a); walk(n.b); return;
+            case 'not': walk(n.a); return;
+            case 'cond': if (n.p) out.add(n.p); return;
+            case 'cmp': if (n.p) out.add(n.p); out.add(n.q); return;
+            case 'prange': if (n.p) out.add(n.p); for (const e of [n.lo, n.hi]) if (e && 'piece' in e) out.add(e.piece); return;
+        }
+    };
+    if (f) walk(f);
+    return Array.from(out).sort((a, b) => a - b);
+}
+
+const OP_WORD: { [op: string]: string } = { "'=": 'is not', '[': 'contains', "'[": 'does not contain', ']': 'sorts after', "']": 'does not sort after' };
+
+export function describeFilter(n: FilterNode): string {
+    const inner = (x: FilterNode) => (x.t === 'or' ? '(' + describeFilter(x) + ')' : describeFilter(x));
+    switch (n.t) {
+        case 'and': return inner(n.a) + ' and ' + inner(n.b);
+        case 'or': return describeFilter(n.a) + ' or ' + describeFilter(n.b);
+        case 'not': return 'not (' + describeFilter(n.a) + ')';
+    }
+    let a = n.p ? 'piece ' + n.p : 'the value';
+    if (n.plus) a = '+' + a + ' (as a number)';
+    if (n.t === 'cmp') return a + ' ' + (OP_WORD[n.op] || n.op) + ' piece ' + n.q;
+    if (n.t === 'prange') {
+        const end = (e: FilterEnd) => ('piece' in e ? 'piece ' + e.piece : e.num);
+        return a + ' is a number' + (n.lo ? ' from ' + end(n.lo) : '') + (n.hi ? ' to ' + end(n.hi) : '');
+    }
+    return describeSlot(n.rule, a);
 }

@@ -3,14 +3,18 @@ import * as net from 'net';
 import * as tls from 'tls';
 import { registerGlobalWatch } from './watchPanel';
 import { GLOBAL_VIEWER_HTML } from './globalViewerHtml';
+import { registerGlobalJson } from './globalJsonFeature';
 import { bodyOf, buildInvocation, findSignatures } from './methodRun';
-import { focusSnippet, getSnippet, KillNote, loadClass, pickAndRunSnippet, promptSaveSnippet, registerSnippetsView, Snippet, updateSnippetCode } from './snippets';
+import { focusSnippet, getSnippet, getSnippets, KillNote, loadClass, onDidChangeSnippets, pickAndRunSnippet, promptSaveSnippet, registerSnippetsView, saveClass, Snippet, updateSnippetCode } from './snippets';
+import { clearHistory, deleteEntry, getEntry, getHistory, recordRun, setFavorite, titleOf } from './fillInHistory';
 import { WatchClient } from './watchClient';
 import { registerLocks } from './locksPanel';
+import { registerGlobalInspector } from './globalInspectorPanel';
 import { chooseSession } from './terminalChoice';
 import { resolveEditorServer, ObjectScriptConn } from './editorServer';
 import { NS_RE } from './patternSyntax';
 import { RunLensProvider, RUN_LENS_SELECTOR, RUN_LENS_ENABLED_KEY } from './runLens';
+import { registerIrisDebug } from './debug/debugFeature';
 import { LongLines, OutputBlock, OutputBlocks, selectPathFor, zwExpression } from './zwCapture';
 import { CmdToken, findCommandTokens, promptOf } from './termTokens';
 import { VNode, vtFromJson, vtFromZw, vtLineValue, vtTopNames } from './valueTree';
@@ -362,7 +366,12 @@ export function activate(context: vscode.ExtensionContext) {
             session.client.removeAllListeners();
             session.client.destroy();
         }
+        if (session) session.isAlive = false;          // the Fill-in tab may still hold it: it must not count as open
         sessions.delete(terminal);
+        // the Fill-in tab's header named that terminal: say where Run goes now
+        if (session && (fillInState?.session === session || panelSession === session)) {
+            fillInView?.webview.postMessage({ type: 'target', text: runTargetText(fillInState ? { ...fillInState, session: undefined } : undefined) });
+        }
     });
 
     registerViewerPanelSerializer(context);
@@ -391,6 +400,30 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(...registerGlobalWatch(context, {
         getSslMode, getRejectUnauthorized, getPort: getTelnetPort, getSecretKey
     }));
+    // Show as JSON (editor): a global (or one node and below) read over Global Watch's hidden connection, as a JSON
+    // document with Refresh. The encoding and login of an open terminal on that server are lent, so nothing is asked twice.
+    context.subscriptions.push(...registerGlobalJson({
+        editorPlace: (uri: vscode.Uri) => {
+            const t = editorTarget(uri);
+            const s = t.serverId ? [...sessions.values()].find(x => x.serverId.toLowerCase() === t.serverId!.toLowerCase() && x.user && x.pass) : undefined;
+            return { serverId: t.serverId, namespace: t.namespace, encoding: s?.encoding, login: s ? { user: s.user, password: s.pass } : undefined };
+        }
+    }));
+    // Open Data Inspector - Global Watch: the WB Global Watch screen in an editor tab, over its own hidden session
+    context.subscriptions.push(...registerGlobalInspector(context, {
+        getSslMode, getRejectUnauthorized, getPort: getTelnetPort, getSecretKey,
+        activeTerminalServer: () => { const t = vscode.window.activeTerminal; return t ? sessions.get(t)?.serverId : undefined; }
+    }));
+    // JSON from Global Watch (the WB screen's { } JSON / Node as JSON) -> a Data Inspector entry with its tree
+    context.subscriptions.push(vscode.commands.registerCommand('iris-terminal.inspectJson', (a?: { server?: string; title?: string; json?: string }) => {
+        if (!a || typeof a.json !== 'string') return;
+        let data: unknown;
+        try { data = JSON.parse(a.json); } catch { return; }
+        const title = String(a.title || 'JSON');
+        const text = JSON.stringify(data, null, 2);
+        const tree: VNode = { t: 'node', k: [[title, vtFromJson(data, title)]] };
+        showViewerEntry({ server: String(a.server || 'IRIS Server'), global: title, value: text, time: new Date().toLocaleTimeString(), kind: 'zw', tree });
+    }));
     // IRIS: Manage Locks - the lock table of a server in an editor tab, over its own hidden session
     context.subscriptions.push(...registerLocks(context, {
         getSslMode, getRejectUnauthorized, getPort: getTelnetPort, getSecretKey,
@@ -414,9 +447,21 @@ function registerSendSelectionCommands(context: vscode.ExtensionContext): vscode
         ...registerSnippetsView(context, { run: runSnippet, edit: editSnippetInFillIn }),
         vscode.languages.registerCodeLensProvider(RUN_LENS_SELECTOR, runLens),
         vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration(RUN_LENS_ENABLED_KEY)) runLens.refresh(); }),
+        // the debugger (src/debug): its "Debug" link is one of the lenses above
+        ...registerIrisDebug(context, {
+            getSecretKey, getRejectUnauthorized,
+            terminalLogin: (serverId: string) => {
+                const wanted = serverId.toLowerCase();
+                for (const s of sessions.values()) {
+                    if (s.serverId.toLowerCase() === wanted && s.user && s.pass) return { user: s.user, password: s.pass };
+                }
+                return undefined;
+            }
+        }, () => runLens.refresh()),
         runLens,
         vscode.window.registerWebviewViewProvider(FILL_IN_VIEW_ID, new FillInViewProvider(),
-            { webviewOptions: { retainContextWhenHidden: true } })
+            { webviewOptions: { retainContextWhenHidden: true } }),
+        onDidChangeSnippets(() => postFillInList())
     ];
 }
 
@@ -630,7 +675,7 @@ function serverNamespaces(session: IrisSession): Promise<string[]> {
 
 /** Which namespace to run in: the terminal's current one first (Enter = run there), the server's others as they load.
  *  A namespace name can also be typed. Returns undefined when cancelled. */
-function pickNamespace(session: IrisSession, title: string): Promise<string | undefined> {
+function pickNamespace(session: IrisSession, title: string, preferred?: string): Promise<string | undefined> {
     return new Promise(resolve => {
         const current = (session.lastKnownNS || '').toUpperCase();
         type NsItem = vscode.QuickPickItem & { ns: string };
@@ -643,7 +688,9 @@ function pickNamespace(session: IrisSession, title: string): Promise<string | un
             if (current) items.push({ label: current, description: 'current', ns: current });
             for (const n of others) items.push({ label: n, ns: n });
             if (note) items.push({ label: '', kind: vscode.QuickPickItemKind.Separator, ns: '' }, { label: note, ns: '', alwaysShow: true });
-            const active = qp.activeItems[0]?.ns;
+            const want = preferred?.toUpperCase();
+            if (want && !items.some(i => i.ns === want) && NS_RE.test(want)) items.splice(current ? 1 : 0, 0, { label: want, description: 'where it ran before', ns: want });
+            const active = qp.activeItems[0]?.ns || want;
             qp.items = items;
             const keep = active ? items.find(i => i.ns === active) : undefined;
             if (keep) qp.activeItems = [keep];
@@ -672,9 +719,9 @@ function pickNamespace(session: IrisSession, title: string): Promise<string | un
 async function editSnippetInFillIn(snip: Snippet) {
     const fresh = extContext ? getSnippet(extContext, snip.id) ?? snip : snip;
     const busy = fillInState;
-    if (busy && !(busy.snippetEdit && busy.snippetEdit.id === fresh.id)) {
-        const what = busy.snippetEdit ? `editing the snippet "${busy.snippetEdit.name}"` : `a run on ${busy.terminalName}`;
-        const ok = await vscode.window.showWarningMessage(`The Fill-in tab is in use for ${what}. Replace it?`, { modal: true }, 'Replace');
+    // the tab now always holds something; ask only when another snippet's code is being edited there
+    if (busy?.snippetEdit && busy.snippetEdit.id !== fresh.id) {
+        const ok = await vscode.window.showWarningMessage(`The Fill-in tab is in use for editing the snippet "${busy.snippetEdit.name}". Replace it?`, { modal: true }, 'Replace');
         if (ok !== 'Replace') return;
     }
     const cls = loadClass(fresh.cls);
@@ -751,8 +798,12 @@ async function deliverToIris(session: IrisSession, terminalName: string, finalTe
         return false;
     }
 
-    // The session may have dropped while the fill-in view was open.
-    if (!session.isAlive || !session.client) {
+    // The terminal may have been closed, or the session dropped, while the fill-in view was open.
+    if (session.terminal && !sessions.has(session.terminal)) {
+        vscode.window.showWarningMessage(`IRIS Terminal: "${terminalName}" was closed - nothing was sent.`);
+        return false;
+    }
+    if (!session.isAlive || !session.client || (session.client as any).destroyed) {
         vscode.window.showWarningMessage(`IRIS Terminal: "${terminalName}" disconnected before the text could be sent.`);
         return false;
     }
@@ -767,11 +818,12 @@ async function deliverToIris(session: IrisSession, terminalName: string, finalTe
 }
 
 // --- the fill-in view: the code with the variables as inline inputs ------------------------------
-// A small tab in the bottom panel (next to Terminal), shown only while it is being used, so it never
-// splits or covers the editor. Opens right after the terminal is chosen.
+// A tab in the bottom panel (next to Terminal), always there. Empty, it is a box to paste or type code into and run;
+// Ctrl+Alt+R puts code that needs filling in into it (as before). On its right: Favorites | History | Snippets.
+// History keeps what was RUN from this tab (fillInHistory.ts). After a run the code stays, to run again with other
+// values; Clear empties it.
 
 const FILL_IN_VIEW_ID = 'iris-terminal.fillIn';
-const FILL_IN_CONTEXT_KEY = 'iris-terminal.fillInActive';
 
 interface FillInState {
     session?: IrisSession;   // none while a saved snippet's code is being edited (nothing runs from that screen)
@@ -785,6 +837,9 @@ interface FillInState {
     bodyKills: KillNote[];   // kills inside the method the code calls (listed only)
     snippetEdit?: { id: string; name: string };   // editing a saved snippet's code (Snippets tab > Edit code)
     notes?: string;          // old-style code: how it is sent / what to check (shown under the code)
+    // Code put in the tab itself (pasted / typed, or from its list) has no terminal yet: it is chosen at Run.
+    namespace?: string;      // from History: the namespace it ran in (`zn` there first when the terminal is elsewhere)
+    askNamespace?: string;   // from Snippets: ask which namespace at Run (the value is the snippet's name)
 }
 
 /** The line shown under the code for old-style code: what is rewritten, and what may not run the same on one line. */
@@ -805,7 +860,7 @@ function killNotes(kills: GlobalKill[]): KillNote[] {
     return kills.map(k => ({ text: k.text, whole: k.whole, indirect: k.indirect }));
 }
 
-function postFillInLoad(initial: Record<string, string>, note?: string) {
+function postFillInLoad(initial: Record<string, string>, note?: string, initialObject?: { mode: string; value: string }) {
     const st = fillInState;
     if (!st || !fillInView) return;
     const info: Record<string, string> = {};
@@ -815,7 +870,9 @@ function postFillInLoad(initial: Record<string, string>, note?: string) {
     }
     fillInView.webview.postMessage({
         type: 'load',
-        terminal: st.terminalName,
+        terminal: st.session ? st.terminalName : '',
+        target: runTargetText(st),
+        initialObject: initialObject ?? null,
         runLabel: st.run ? 'Run' : 'Send',
         parts: buildFillParts(st.src, st.analysis, st.kills),
         info,
@@ -836,19 +893,193 @@ function postFillInLoad(initial: Record<string, string>, note?: string) {
 
 let fillInInitial: Record<string, string> = {};
 
-async function openFillIn(state: FillInState, initial: Record<string, string>) {
+let fillInInitialObject: { mode: string; value: string } | undefined;
+
+async function openFillIn(state: FillInState, initial: Record<string, string>, initialObject?: { mode: string; value: string }) {
     fillInState = state;
     fillInInitial = initial;
-    await vscode.commands.executeCommand('setContext', FILL_IN_CONTEXT_KEY, true);
-    if (fillInView && fillInReady) postFillInLoad(initial);       // else: sent when the view reports it is ready
+    fillInInitialObject = initialObject;
+    fillInOpenedAt = Date.now();                       // our own opening: not "the tab clicked by hand" (see onDidChangeVisibility)
+    if (fillInView && fillInReady) postFillInLoad(initial, undefined, initialObject);   // else: sent when the view reports it is ready
     await vscode.commands.executeCommand(`${FILL_IN_VIEW_ID}.focus`);
+    // The tab is always loaded, so the code got there before VS Code moved the focus to it, and that focus change
+    // takes the cursor out of the field: put it in the first field again now that the tab has the focus.
+    fillInView?.webview.postMessage({ type: 'focusStart' });
 }
 
-async function closeFillIn() {
+let fillInOpenedAt = 0;
+
+/** Back to the empty box (Clear, or after a snippet edit). The tab itself stays. */
+async function closeFillIn(focusBox = false) {
     fillInState = undefined;
     fillInInitial = {};
-    fillInView?.webview.postMessage({ type: 'clear' });
-    await vscode.commands.executeCommand('setContext', FILL_IN_CONTEXT_KEY, false);
+    fillInInitialObject = undefined;
+    fillInView?.webview.postMessage({ type: 'scratch', target: runTargetText(undefined), focus: focusBox });
+}
+
+// ---- running code that was put in the tab itself: the terminal is chosen at Run ----
+
+let panelSession: IrisSession | undefined;    // the terminal the last run from the tab went to (used again)
+
+const usable = (s?: IrisSession) => !!s && !!s.terminal && sessions.has(s.terminal) && s.isAlive && !!s.client;
+
+/** "Run to <terminal>" for the header: where the code goes when Run is pressed. */
+function runTargetText(st: FillInState | undefined): string {
+    if (st?.session) return st.terminalName;
+    const ns = st?.askNamespace !== undefined ? ' (asks which namespace)' : st?.namespace ? ' (in ' + st.namespace + ')' : '';
+    const open = [...sessions.values()].filter(x => usable(x));
+    const name = usable(panelSession) ? panelSession!.terminal!.name : open.length === 1 ? open[0].terminal!.name
+        : open.length === 0 ? 'a new IRIS terminal' : 'the IRIS terminal you pick';
+    return name + ns;
+}
+
+/** Makes sure the code has a terminal: the one it came with, else the last one used from the tab, else the usual
+ *  choice (the only one / pick from a list / open one). A namespace from History or asked for a snippet: `zn` first. */
+async function sessionForRun(st: FillInState): Promise<boolean> {
+    if (usable(st.session)) return true;
+    if (st.session) {
+        // its terminal was closed (or disconnected): start over, keeping the namespace it was meant for
+        const zn = /^zn "([^"]+)" $/.exec(st.prefix);
+        if (zn && !st.namespace) st.namespace = zn[1];
+        st.session = undefined;
+        st.prefix = '';
+    }
+    let s = usable(panelSession) ? panelSession : undefined;
+    let opened = false;
+    if (!s) {
+        opened = ![...sessions.values()].some(x => usable(x));
+        const got = await acquireSession(undefined);          // none open: pick a server, a terminal opens
+        if (!got) return false;
+        s = got.session;
+    }
+    let target = st.namespace;
+    if (st.askNamespace !== undefined || opened) {
+        // a snippet, or a terminal just opened for it: which namespace (the one it ran in before is preselected)
+        const ns = await pickNamespace(s, st.askNamespace ?? titleOf(st.src, 40), st.namespace);
+        if (ns === undefined) return false;                                   // cancelled
+        target = ns;
+    }
+    panelSession = s;
+    st.session = s;
+    st.terminalName = s.terminal?.name ?? 'IRIS';
+    st.prefix = target && NS_RE.test(target) && target.toUpperCase() !== (s.lastKnownNS || '').toUpperCase() ? `zn "${target.toUpperCase()}" ` : '';
+    if (target) st.namespace = target.toUpperCase();
+    st.askNamespace = undefined;
+    return true;
+}
+
+/** After a run from the tab: into History (the code as written, the values typed), and "Ran in ..." in the tab. */
+async function afterRun(st: FillInState, code: string, values: Record<string, string>, object?: ObjectChoice) {
+    const zn = /^zn "([^"]+)" $/.exec(st.prefix);
+    const ns = zn ? zn[1] : (st.session?.lastKnownNS || st.namespace || '').toUpperCase();
+    if (ns) st.namespace = ns;                  // run again after its terminal closed: this namespace is offered first
+    if (extContext) {
+        await recordRun(extContext.globalState, {
+            code, values, object: object ? { mode: object.mode, value: object.value } : undefined, cls: saveClass(st.cls),
+            bodyKills: st.bodyKills.length ? st.bodyKills : undefined, namespace: ns || undefined, terminal: st.terminalName
+        });
+        postFillInList();
+    }
+    fillInView?.webview.postMessage({ type: 'ran', terminal: st.terminalName, ns, time: new Date().toLocaleTimeString() });
+}
+
+/** Run plain code from the tab (typed / edited): the fields first when it has variables (or uses an object),
+ *  else straight to the terminal. `newOnly`: only variables that were not there before count (edit mode). */
+async function runPlainCode(st: FillInState, src: string, newOnly: boolean) {
+    const analysis = analyzeSelection(src, st.cls);
+    const before = new Set(newOnly ? st.analysis.slots.map(x => x.key) : []);
+    const added = analysis.slots.filter(x => !before.has(x.key));
+    if (added.length > 0 || (analysis.objectRefs.length > 0 && !(newOnly && st.analysis.objectRefs.length > 0))) {
+        const what = added.length > 0 ? added.map(x => x.text).join(', ') : 'the object';
+        await reloadFillIn(st, src, `Fill in ${what}, then run (empty = keep as is).`);
+        return;
+    }
+    if (!(await sessionForRun(st))) return;
+    const finalText = flattenForTerminal(applyAnswers(src, analysis, {}));
+    if (!(await deliverToIris(st.session!, st.terminalName, st.prefix + finalText, st.run))) return;
+    fillInState = { ...st, src, analysis, kills: findGlobalKills(src), notes: legacyNoteText(src).text || undefined };
+    await afterRun(st, src, {});
+}
+
+/** Run the code with the values in its fields (Run, or ▶ on a History entry). */
+async function runFilledCode(st: FillInState, values: Record<string, string>, object: ObjectChoice | undefined): Promise<void> {
+    const answers = fillValuesToAnswers(st.analysis, values);
+    const problems: string[] = [];
+    if (object) {
+        const expr = objectExpression(st.analysis, object);
+        const uses = [...new Set(st.analysis.objectRefs.map(r => r.text))].slice(0, 3).join(', ');
+        if (expr === '') {
+            problems.push(`${uses}: no object given - it will fail at the terminal`);
+        } else if (object.mode !== 'new') {
+            const info = classifyAnswer(object.value);
+            if (info.kind === 'invalid') problems.push(`object: ${info.label}`);
+        }
+    }
+    for (const slot of st.analysis.slots) {
+        const a = answers[slot.key];
+        if (!a) continue;
+        const m = validateSlotAnswer(slot, a);
+        if (m && m.severity === vscode.InputBoxValidationSeverity.Warning) problems.push(`${slot.text}: ${m.message}`);
+    }
+    if (problems.length > 0) {
+        const pick = await vscode.window.showWarningMessage(`IRIS Terminal: ${problems.join(' · ')}`, 'Send anyway');
+        if (pick !== 'Send anyway') return;     // stays so it can be fixed
+    }
+    if (!(await sessionForRun(st))) return;
+    const finalText = flattenForTerminal(applyAnswers(st.src, st.analysis, answers, object));
+    if (!(await deliverToIris(st.session!, st.terminalName, st.prefix + finalText, st.run))) return;
+    await afterRun(st, st.src, values, object);
+}
+
+/** A fresh state for code put in the tab (no terminal yet). */
+async function stateForTabCode(code: string, cls: ClassContext | undefined, bodyKills: KillNote[] | undefined,
+    where: { namespace?: string; askNamespace?: string }): Promise<{ st: FillInState; initial: Record<string, string> }> {
+    const analysis = analyzeSelection(code, cls);
+    const st: FillInState = {
+        session: undefined, terminalName: '', src: code, analysis, run: true, prefix: '', cls,
+        kills: findGlobalKills(code), bodyKills: bodyKills ?? [], notes: legacyNoteText(code).text || undefined, ...where
+    };
+    return { st, initial: await macroPrefill(analysis) };
+}
+
+/** The tab is busy editing a snippet: ask before putting something else in. */
+async function mayReplaceFillIn(): Promise<boolean> {
+    const busy = fillInState;
+    if (!busy?.snippetEdit) return true;
+    const ok = await vscode.window.showWarningMessage(`The Fill-in tab is in use for editing the snippet "${busy.snippetEdit.name}". Replace it?`, { modal: true }, 'Replace');
+    return ok === 'Replace';
+}
+
+// ---- the list on the right: Favorites | History | Snippets ----
+
+function postFillInList() {
+    if (!fillInView || !fillInReady || !extContext) return;
+    const show = (code: string) => code.replace(/\r\n?/g, '\n');
+    const history = getHistory(extContext.globalState).map(e => ({
+        id: e.id, title: titleOf(e.code), code: show(e.code), fav: !!e.fav, at: e.at, runs: e.runs, ns: e.namespace ?? '', terminal: e.terminal ?? '',
+        values: Object.entries(e.values).map(([k, v]) => [k.slice(k.indexOf(':') + 1), v]),
+        object: e.object ? (e.object.mode === 'new' ? '%New()' : e.object.mode === 'openid' ? '%OpenId(' + e.object.value + ')' : e.object.value) : ''
+    }));
+    const snippets = getSnippets(extContext).map(x => ({ id: x.id, name: x.name, title: titleOf(x.code), code: show(x.code) }));
+    fillInView.webview.postMessage({ type: 'list', history, snippets });
+}
+
+/** A History entry or a snippet into the tab (fields filled with the values it ran with last). */
+async function loadListItem(kind: string, id: string): Promise<{ st: FillInState; values: Record<string, string>; object?: ObjectChoice } | undefined> {
+    if (!extContext) return undefined;
+    if (kind === 'h') {
+        const e = getEntry(extContext.globalState, id);
+        if (!e) { postFillInList(); return undefined; }
+        const { st, initial } = await stateForTabCode(e.code, loadClass(e.cls), e.bodyKills, { namespace: e.namespace });
+        const values = { ...initial, ...e.values };
+        const object = e.object && st.analysis.objectRefs.length > 0
+            ? { mode: (e.object.mode === 'new' || e.object.mode === 'openid' ? e.object.mode : 'var') as ObjectChoice['mode'], value: e.object.value } : undefined;
+        return { st, values, object };
+    }
+    const snip = getSnippet(extContext, id);
+    if (!snip) { postFillInList(); return undefined; }
+    const { st, initial } = await stateForTabCode(snip.code, loadClass(snip.cls), snip.bodyKills, { askNamespace: snip.name });
+    return { st, values: initial };
 }
 
 // The object choice sent by the view (only meaningful when the code uses `..Method(` / `..Property` / `$this`).
@@ -878,23 +1109,122 @@ class FillInViewProvider implements vscode.WebviewViewProvider {
         view.webview.options = { enableScripts: true };
         view.webview.html = fillInHtml(getFillInNonce(), view.webview.cspSource);
         view.onDidDispose(() => { if (fillInView === view) { fillInView = undefined; fillInReady = false; } });
+        // Opening the tab by hand (clicking "IRIS Fill-in") shows the empty box: what was in it (code from Ctrl+Alt+R or
+        // from the list, or code that already ran - it is in History) is cleared. Kept: a snippet being edited, and
+        // text typed in the empty box that has not been run. Ctrl+Alt+R and the list open it with their code as before.
+        view.onDidChangeVisibility(() => {
+            if (!view.visible || Date.now() - fillInOpenedAt < 2000) return;
+            const st = fillInState;
+            if (!st || st.snippetEdit) return;
+            void closeFillIn(false);
+        });
 
         view.webview.onDidReceiveMessage(async (msg: any) => {
             if (msg?.type === 'ready') {
                 fillInReady = true;
-                postFillInLoad(fillInInitial);
+                if (fillInState) postFillInLoad(fillInInitial, undefined, fillInInitialObject);
+                else view.webview.postMessage({ type: 'scratch', target: runTargetText(undefined), focus: false });
+                postFillInList();
                 return;
             }
-            const st = fillInState;
-            if (!st) return;
+            // Esc: back to the editor; what is in the tab stays
+            if (msg?.type === 'escape') {
+                await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+                return;
+            }
 
-            if (msg?.type === 'cancel') {
-                await closeFillIn();
-                // editing a snippet: back to the Snippets tab; a run: back to the editor
-                if (st.snippetEdit && extContext) await focusSnippet(extContext, st.snippetEdit.id);
-                else await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+            // ---- the list on the right ----
+            if (msg?.type === 'itemLoad' || msg?.type === 'itemRun') {
+                if (!(await mayReplaceFillIn())) return;
+                const got = await loadListItem(String(msg.kind), String(msg.id));
+                if (!got) return;
+                const { st: fresh, values, object } = got;
+                fillInState = fresh;
+                fillInInitial = values;
+                fillInInitialObject = object;
+                const needs = fresh.analysis.slots.length > 0 || fresh.analysis.objectRefs.length > 0;
+                // ▶ runs it now: a History entry with the values it ran with; a snippet only when nothing needs filling in
+                const runNow = msg.type === 'itemRun' && (msg.kind === 'h' || !needs);
+                postFillInLoad(values, runNow || !needs ? undefined : (msg.type === 'itemRun' ? 'Fill in the variables, then run (empty = keep as is).' : undefined), object);
+                if (runNow) {
+                    if (fillInBusy) return;
+                    fillInBusy = true;
+                    try { await runFilledCode(fresh, values, object); } finally { fillInBusy = false; }
+                }
                 return;
             }
+            if (msg?.type === 'itemFav' && extContext) { await setFavorite(extContext.globalState, String(msg.id), !!msg.fav); postFillInList(); return; }
+            if (msg?.type === 'itemDelete' && extContext) { await deleteEntry(extContext.globalState, String(msg.id)); postFillInList(); return; }
+            if (msg?.type === 'itemSnippet' && extContext) {
+                const e = getEntry(extContext.globalState, String(msg.id));
+                if (!e) return;
+                const name = await promptSaveSnippet(extContext, { code: e.code, cls: loadClass(e.cls), bodyKills: e.bodyKills });
+                if (name) vscode.window.setStatusBarMessage(`IRIS Terminal: saved snippet "${name}"`, 5000);
+                return;
+            }
+            if (msg?.type === 'historyClear' && extContext) {
+                const n = getHistory(extContext.globalState).filter(e => !e.fav).length;
+                if (n === 0) return;
+                const ok = await vscode.window.showWarningMessage(`Clear the Fill-in history (${n} entr${n === 1 ? 'y' : 'ies'})? Favorites stay.`, { modal: true }, 'Clear History');
+                if (ok !== 'Clear History') return;
+                await clearHistory(extContext.globalState);
+                postFillInList();
+                return;
+            }
+            // "change" next to the terminal name: pick the terminal code from the tab runs in
+            if (msg?.type === 'pickTerminal') {
+                const s = await pickIrisSession();
+                if (!s) return;
+                panelSession = s;
+                const cur = fillInState;
+                if (cur && !cur.snippetEdit) {
+                    cur.session = s;
+                    cur.terminalName = s.terminal?.name ?? 'IRIS';
+                    const target = cur.namespace;
+                    cur.prefix = target && NS_RE.test(target) && target.toUpperCase() !== (s.lastKnownNS || '').toUpperCase() ? `zn "${target.toUpperCase()}" ` : '';
+                }
+                view.webview.postMessage({ type: 'target', text: cur?.session ? cur.terminalName : runTargetText(cur) });
+                return;
+            }
+            // the empty box: Run
+            if (msg?.type === 'runScratch') {
+                const src = editedText(msg);
+                if (src.trim() === '') { vscode.window.showInformationMessage('IRIS Terminal: nothing to run - paste or type some code first.'); return; }
+                if (fillInBusy) return;
+                fillInBusy = true;
+                try {
+                    const { st: fresh } = await stateForTabCode(src, undefined, undefined, {});
+                    fillInState = fresh;
+                    await runPlainCode(fresh, src, false);
+                } finally { fillInBusy = false; }
+                return;
+            }
+            // Save as snippet from the empty box
+            if (msg?.type === 'saveSnippet' && !fillInState) {
+                if (!extContext) return;
+                const code = editedText(msg);
+                if (code.trim() === '') return;
+                const name = await promptSaveSnippet(extContext, { code });
+                if (name) {
+                    view.webview.postMessage({ type: 'saved', name });
+                    vscode.window.setStatusBarMessage(`IRIS Terminal: saved snippet "${name}" - run it with "IRIS: Run Snippet"`, 6000);
+                }
+                return;
+            }
+
+            // typing in the code box: keep the "Running will kill ..." line up to date (the empty box too)
+            if (msg?.type === 'editKills') {
+                view.webview.postMessage({ type: 'editKillsResult', kills: killNotes(findGlobalKills(editedText(msg))) });
+                return;
+            }
+
+            const st = fillInState;
+            if (msg?.type === 'clear' || msg?.type === 'cancel') {
+                await closeFillIn(true);
+                if (st?.snippetEdit && extContext) await focusSnippet(extContext, st.snippetEdit.id);   // editing a snippet: back to the Snippets tab
+                return;
+            }
+            if (!st) return;
 
             if (msg?.type === 'check') {
                 const slot = st.analysis.slots.find(s => s.key === msg.key);
@@ -926,22 +1256,12 @@ class FillInViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
             // Run (or Ctrl+Enter) while editing: send it, unless the edit brought in something new to fill in
-            if (msg?.type === 'runEdited' && !fillInBusy && st.session) {
-                const session = st.session;
+            if (msg?.type === 'runEdited' && !fillInBusy && !st.snippetEdit) {
                 fillInBusy = true;
                 try {
                     const src = editedText(msg);
                     if (src.trim() === '') { vscode.window.showInformationMessage('IRIS Terminal: nothing to send.'); return; }
-                    const analysis = analyzeSelection(src, st.cls);
-                    const before = new Set(st.analysis.slots.map(s => s.key));
-                    const added = analysis.slots.filter(s => !before.has(s.key));
-                    if (added.length > 0 || analysis.objectRefs.length > 0) {
-                        const what = added.length > 0 ? added.map(s => s.text).join(', ') : 'the object';
-                        await reloadFillIn(st, src, `Fill in ${what}, then run.`);
-                        return;
-                    }
-                    const finalText = flattenForTerminal(applyAnswers(src, analysis, {}));
-                    await deliverToIris(session, st.terminalName, st.prefix + finalText, st.run, closeFillIn);
+                    await runPlainCode(st, src, true);
                 } finally {
                     fillInBusy = false;
                 }
@@ -976,38 +1296,13 @@ class FillInViewProvider implements vscode.WebviewViewProvider {
                 return;
             }
 
-            if (msg?.type === 'submit' && !fillInBusy && st.session) {
-                const session = st.session;
+            if (msg?.type === 'submit' && !fillInBusy && !st.snippetEdit) {
                 fillInBusy = true;
                 try {
-                    const answers = fillValuesToAnswers(st.analysis, msg.values ?? {});
-
                     // which object the `..Method(` / `..Property` / `$this` uses should run on
-                    const object = objectFromMsg(st, msg);
-                    const problems: string[] = [];
-                    if (object) {
-                        const expr = objectExpression(st.analysis, object);
-                        const uses = [...new Set(st.analysis.objectRefs.map(r => r.text))].slice(0, 3).join(', ');
-                        if (expr === '') {
-                            problems.push(`${uses}: no object given - it will fail at the terminal`);
-                        } else if (object.mode !== 'new') {
-                            const info = classifyAnswer(object.value);
-                            if (info.kind === 'invalid') problems.push(`object: ${info.label}`);
-                        }
-                    }
-                    for (const slot of st.analysis.slots) {
-                        const a = answers[slot.key];
-                        if (!a) continue;
-                        const m = validateSlotAnswer(slot, a);
-                        if (m && m.severity === vscode.InputBoxValidationSeverity.Warning) problems.push(`${slot.text}: ${m.message}`);
-                    }
-                    if (problems.length > 0) {
-                        const pick = await vscode.window.showWarningMessage(`IRIS Terminal: ${problems.join(' · ')}`, 'Send anyway');
-                        if (pick !== 'Send anyway') return;     // stays open so it can be fixed
-                    }
-
-                    const finalText = flattenForTerminal(applyAnswers(st.src, st.analysis, answers, object));
-                    await deliverToIris(session, st.terminalName, st.prefix + finalText, st.run, closeFillIn);
+                    const values: Record<string, string> = {};
+                    for (const [k, v] of Object.entries(msg.values ?? {})) values[k] = String(v ?? '');
+                    await runFilledCode(st, values, objectFromMsg(st, msg));
                 } finally {
                     fillInBusy = false;
                 }
@@ -1023,7 +1318,8 @@ function getFillInNonce(): string {
     return out;
 }
 
-function fillInHtml(nonce: string, cspSource: string): string {
+/** The Fill-in tab's page (exported for the tests). */
+export function fillInHtml(nonce: string, cspSource: string): string {
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1032,7 +1328,46 @@ function fillInHtml(nonce: string, cspSource: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
     [hidden] { display: none !important; }
-    body { margin: 0; padding: 8px 12px; color: var(--vscode-foreground); background: var(--vscode-panel-background, var(--vscode-editor-background)); font-family: var(--vscode-font-family); }
+    body { margin: 0; padding: 0; color: var(--vscode-foreground); background: var(--vscode-panel-background, var(--vscode-editor-background)); font-family: var(--vscode-font-family); }
+    .wrap { display: flex; flex-wrap: wrap; min-height: 100vh; }
+    .left { flex: 999 1 460px; min-width: 0; padding: 8px 12px; box-sizing: border-box; }
+    .right { flex: 1 1 280px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; max-height: 100vh; box-sizing: border-box;
+             border-left: 1px solid var(--vscode-panel-border, var(--vscode-editorGroup-border, rgba(128,128,128,.35))); }
+    @media (max-width: 760px) { .right { border-left: 0; border-top: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); max-height: none; } }
+    .tabs { display: flex; padding: 0 6px; border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); flex: none; }
+    .tabs button { background: none; color: var(--vscode-foreground); opacity: .7; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+                   padding: 6px 9px 5px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+    .tabs button:hover { background: none; opacity: 1; }
+    .tabs button[aria-selected="true"] { opacity: 1; border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder)); }
+    .tabs .n { opacity: .7; margin-left: 4px; }
+    .items { flex: 1; overflow: auto; padding: 3px 0; }
+    .item { display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 8px; min-height: 24px; cursor: pointer; font-size: 12px; }
+    .item:hover, .item:focus { background: var(--vscode-list-hoverBackground); outline: none; }
+    .item:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+    .item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
+    .item .nm { font-family: var(--vscode-font-family); font-weight: 600; margin-right: 6px; }
+    .item .m { opacity: .65; white-space: nowrap; font-size: 11px; }
+    .item .acts { display: none; gap: 1px; }
+    .item:hover .acts, .item:focus-within .acts { display: flex; }
+    .item:hover .m, .item:focus-within .m { display: none; }
+    .ib { background: none; color: inherit; border: 0; padding: 1px 6px; border-radius: 3px; font-size: 12px; line-height: 18px; }
+    .ib:hover { background: var(--vscode-toolbar-hoverBackground, rgba(90,93,94,.31)); }
+    .ib:disabled { opacity: .45; cursor: default; background: none; }
+    .star { color: var(--vscode-editorWarning-foreground, #cca700); padding: 1px 3px; }
+    .star.off { color: inherit; opacity: .45; }
+    .lfoot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 4px 10px; font-size: 11px;
+             border-top: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); }
+    .lfoot span { opacity: .7; }
+    .lempty { padding: 10px 12px; opacity: .65; font-size: 12px; line-height: 1.5; }
+    .pop { position: fixed; z-index: 10; max-width: min(560px, 92vw); max-height: 62vh; overflow: auto; box-sizing: border-box; pointer-events: none;
+           background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background)); color: var(--vscode-editorHoverWidget-foreground, inherit);
+           border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-focusBorder)); border-radius: 3px; padding: 6px 10px;
+           box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,.36)); font-size: 12px; }
+    .pop pre { margin: 0; font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 13px); white-space: pre; tab-size: 4; line-height: 1.45; }
+    .pop .pm { margin-top: 6px; opacity: .8; line-height: 1.5; white-space: pre-line; }
+    .link { background: none; border: 0; padding: 0 2px; color: var(--vscode-textLink-foreground); font-size: 12px; text-decoration: underline; }
+    .link:hover { background: none; color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground)); }
+    .ran { color: var(--vscode-testing-iconPassed, #73c991); }
     .head { font-size: 12px; opacity: .85; margin-bottom: 6px; }
     .peek {
         border-top: 1px solid var(--vscode-peekView-border, var(--vscode-focusBorder));
@@ -1080,13 +1415,16 @@ function fillInHtml(nonce: string, cspSource: string): string {
               color: var(--vscode-input-foreground); background: var(--vscode-input-background);
               border: 1px solid var(--vscode-input-border, var(--vscode-focusBorder)); border-radius: 3px; padding: 4px 6px; outline: none; }
     #editor:focus { border-color: var(--vscode-focusBorder); }
+    #editor::placeholder { color: var(--vscode-input-placeholderForeground); opacity: 1; }
 </style>
 </head>
 <body>
-<div id="idle" class="empty">Nothing to fill in.</div>
+<div class="wrap">
+<div class="left">
+<div id="idle" class="empty" hidden>Loading…</div>
 <div id="main" hidden>
     <div class="headrow">
-        <div class="head" id="head"></div>
+        <div class="head"><span id="head"></span> <button id="chg" class="link" title="Run sends the code to this IRIS terminal - pick another one">change terminal</button></div>
         <button id="snip" class="small secondary" title="Keep this code (variables left as they are) to run again with IRIS: Run Snippet">Save as snippet</button>
         <button id="edit" class="small secondary" title="Edit the code itself">&#9998; Edit</button>
     </div>
@@ -1108,11 +1446,23 @@ function fillInHtml(nonce: string, cspSource: string): string {
     <div class="bar">
         <button id="go"></button>
         <button id="saverun" class="secondary" hidden>Save and run</button>
-        <button id="cancel" class="secondary">Cancel</button>
+        <button id="cancel" class="secondary" title="Empty the box (History keeps what ran)">Clear</button>
         <span class="killnote" id="killnote"></span>
         <span class="keys" id="keys"></span>
     </div>
 </div>
+</div>
+<aside class="right" aria-label="Favorites, History and Snippets">
+    <div class="tabs" role="tablist">
+        <button role="tab" data-tab="fav" aria-selected="false">Favorites<span class="n"></span></button>
+        <button role="tab" data-tab="hist" aria-selected="true">History<span class="n"></span></button>
+        <button role="tab" data-tab="snip" aria-selected="false">Snippets<span class="n"></span></button>
+    </div>
+    <div class="items" id="items" role="list"></div>
+    <div class="lfoot" id="lfoot"></div>
+</aside>
+</div>
+<div class="pop" id="pop" hidden></div>
 <script nonce="${nonce}">
 (function () {
     const vscode = acquireVsCodeApi();
@@ -1148,6 +1498,16 @@ function fillInHtml(nonce: string, cspSource: string): string {
     let editKills = [];
     let editTimer = 0;
     let editOnly = false;    // editing a saved snippet: Save / Save and run, no fields, nothing runs from here
+    let scratch = false;     // the empty box: code pasted / typed here, Run sends it (fields first when it has variables)
+    let headText = '';       // the header before "runs in ..."
+    let target = '';         // where Run sends it
+    const cancelBtn = document.getElementById('cancel');
+    const chgBtn = document.getElementById('chg');
+    const headEl = document.getElementById('head');
+    function setHead() {
+        headEl.textContent = editOnly ? headText : headText + (target ? ' \\u2014 runs in ' + target : '');
+        chgBtn.hidden = editOnly;
+    }
 
     function size(inp) {
         inp.style.width = (Math.max(inp.value.length, inp.placeholder.length, 1) + 1) + 'ch';
@@ -1275,7 +1635,7 @@ function fillInHtml(nonce: string, cspSource: string): string {
                     if (i < list.length - 1) list[i + 1].focus(); else submit();
                 } else if (e.key === 'Escape') {
                     e.preventDefault();
-                    vscode.postMessage({ type: 'cancel' });
+                    vscode.postMessage({ type: 'escape' });
                 }
             });
         }
@@ -1286,10 +1646,13 @@ function fillInHtml(nonce: string, cspSource: string): string {
 
     function keysText() {
         if (editOnly) return 'Enter: new line \\u00b7 Ctrl+S / Ctrl+Enter: save \\u00b7 Esc: cancel';
+        if (scratch) return 'Enter: new line \\u00b7 Tab: indent \\u00b7 Ctrl+Enter: run \\u00b7 Esc: back to the editor';
         if (editing) return 'Enter: new line \\u00b7 Ctrl+Enter: ' + runLabel.toLowerCase() + ' \\u00b7 Esc: back to the fields (drops the edits)';
-        if (firsts.length === 0 && !objectData) return 'Enter / Ctrl+Enter: ' + runLabel.toLowerCase() + ' \\u00b7 Esc: cancel';
-        return 'Tab / Enter: next \\u00b7 Shift+Tab: back \\u00b7 Enter on the last: ' + runLabel.toLowerCase() + ' \\u00b7 Ctrl+Enter: ' + runLabel.toLowerCase() + ' \\u00b7 Esc: cancel';
+        if (firsts.length === 0 && !objectData) return 'Enter / Ctrl+Enter: ' + runLabel.toLowerCase() + ' \\u00b7 Esc: back to the editor';
+        return 'Tab / Enter: next \\u00b7 Shift+Tab: back \\u00b7 Enter on the last: ' + runLabel.toLowerCase() + ' \\u00b7 Ctrl+Enter: ' + runLabel.toLowerCase() + ' \\u00b7 Esc: back to the editor';
     }
+    let wantFocus = false;      // the code arrived while the tab did not have the focus: put the cursor in it once it does
+    window.addEventListener('focus', () => { if (wantFocus) { wantFocus = false; focusStart(); } });
     function focusStart() {
         if (objectData) { objval.hidden ? objmode.focus() : objval.focus(); showObjInfo(); }   // the object comes first
         else if (firsts.length) firsts[0].focus();
@@ -1322,6 +1685,7 @@ function fillInHtml(nonce: string, cspSource: string): string {
     function leaveEdit() {                             // Esc / Done without changes: back to the fields as they were
         clearTimeout(editTimer);
         if (editOnly) { vscode.postMessage({ type: 'cancel' }); return; }
+        if (scratch) { vscode.postMessage({ type: 'escape' }); return; }   // the empty box: Esc goes back to the editor
         showEditMode(false);
         focusStart();
     }
@@ -1331,6 +1695,7 @@ function fillInHtml(nonce: string, cspSource: string): string {
     }
     function runEdited() {
         if (editOnly) { saveSnippet(false); return; }
+        if (scratch) { vscode.postMessage({ type: 'runScratch', text: editor.value }); return; }
         vscode.postMessage({ type: 'runEdited', text: editor.value });
     }
     editBtn.addEventListener('click', () => { if (editing) finishEdit(); else startEdit(); });
@@ -1355,7 +1720,26 @@ function fillInHtml(nonce: string, cspSource: string): string {
         vscode.postMessage(editing ? { type: 'saveSnippet', editing: true, text: editor.value } : { type: 'saveSnippet', editing: false });
     });
 
+    function showScratch(m) {
+        scratch = true; editOnly = false;
+        objectData = null; byKey = {}; firsts = []; hints = {}; infoText = {}; parts = []; codeKills = []; bodyKills = []; editKills = [];
+        code.textContent = ''; info.textContent = ''; note.textContent = ''; note.hidden = true; objrow.hidden = true;
+        runLabel = 'Run'; goBtn.textContent = 'Run';
+        editBtn.hidden = true; snipBtn.hidden = false; saveRunBtn.hidden = true; cancelBtn.textContent = 'Clear';
+        headText = 'Paste or type code to run';
+        target = m.target || '';
+        setHead();
+        idle.hidden = true; main.hidden = false;
+        editor.value = ''; editOriginal = '';
+        editor.placeholder = 'Paste or type ObjectScript code here. Run (Ctrl+Enter) sends it; variables get fields first.';
+        showEditMode(true);
+        autosize();
+        if (m.focus) editor.focus();
+    }
+
     function render(data) {
+        scratch = false;
+        editor.placeholder = '';
         code.textContent = '';
         info.textContent = '';
         byKey = {}; firsts = []; hints = {}; infoText = data.info || {};
@@ -1368,7 +1752,9 @@ function fillInHtml(nonce: string, cspSource: string): string {
             objmode.value = 'var';
             objval.value = '';
             document.getElementById('objfor').textContent = objectData.uses.join(', ') + (objectData.count > objectData.uses.length ? ', …' : '');
+            if (data.initialObject) objmode.value = data.initialObject.mode;      // from History: the object it ran with
             syncObjMode();
+            if (data.initialObject && data.initialObject.mode !== 'new') objval.value = data.initialObject.value || '';
         }
         goBtn.textContent = data.runLabel;
         note.textContent = data.note || '';
@@ -1428,7 +1814,7 @@ function fillInHtml(nonce: string, cspSource: string): string {
                     if (i < list.length - 1) list[i + 1].focus(); else submit();
                 } else if (e.key === 'Escape') {
                     e.preventDefault();
-                    vscode.postMessage({ type: 'cancel' });
+                    vscode.postMessage({ type: 'escape' });
                 }
             });
             if (inp.value) vscode.postMessage({ type: 'check', key, value: inp.value });
@@ -1439,9 +1825,11 @@ function fillInHtml(nonce: string, cspSource: string): string {
         editBtn.hidden = editOnly;
         snipBtn.hidden = editOnly;
         saveRunBtn.hidden = !editOnly;
-        document.getElementById('head').textContent = editOnly
-            ? 'Editing snippet: ' + data.snippetName
-            : data.runLabel + ' to ' + data.terminal + (fields ? ' \\u2014 fill in the variables' : ' \\u2014 check the code');
+        target = data.terminal || data.target || '';
+        headText = editOnly ? 'Editing snippet: ' + data.snippetName
+            : (fields ? 'Fill in the variables' : 'Check the code');
+        setHead();
+        cancelBtn.textContent = editOnly ? 'Cancel' : 'Clear';
         idle.hidden = true;
         main.hidden = false;
         if (editOnly) {
@@ -1459,13 +1847,26 @@ function fillInHtml(nonce: string, cspSource: string): string {
         editor.value = '';
         showEditMode(false);
         focusStart();
+        wantFocus = !document.hasFocus();       // not focused yet: again when the tab gets the focus
     }
 
     window.addEventListener('message', (ev) => {
         const m = ev.data;
         if (!m) return;
-        if (m.type === 'load') render(m);
-        else if (m.type === 'clear') { main.hidden = true; idle.hidden = false; code.textContent = ''; editing = false; editOnly = false; editor.value = ''; }
+        if (m.type === 'focusStart') { if (!main.hidden && !scratch && !editOnly && !editing) { focusStart(); wantFocus = !document.hasFocus(); } }
+        else if (m.type === 'load') render(m);
+        else if (m.type === 'scratch') showScratch(m);
+        else if (m.type === 'list') { list = { history: m.history || [], snippets: m.snippets || [] }; renderList(); }
+        else if (m.type === 'target') { target = m.text || ''; setHead(); }
+        else if (m.type === 'ran') {
+            info.textContent = '';
+            const ok = document.createElement('span');
+            ok.className = 'ran';
+            ok.textContent = '\\u2713 Ran in ' + m.terminal + (m.ns ? ' (' + m.ns + ')' : '') + ' at ' + m.time;
+            info.appendChild(ok);
+            info.appendChild(document.createTextNode(scratch ? '  \\u2014  kept in History' : '  \\u2014  change a value and run again, or Clear'));
+            target = m.terminal; setHead();
+        }
         else if (m.type === 'hint') {
             hints[m.key] = m;
             for (const inp of byKey[m.key] || []) inp.classList.toggle('bad', !!m.warn);
@@ -1501,13 +1902,146 @@ function fillInHtml(nonce: string, cspSource: string): string {
             const t = e.target;
             if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
             e.preventDefault();
-            vscode.postMessage({ type: 'cancel' });
+            vscode.postMessage({ type: 'escape' });
         }
     });
 
     goBtn.addEventListener('click', submit);
     saveRunBtn.addEventListener('click', () => saveSnippet(true));
-    document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ type: 'cancel' }));
+    cancelBtn.addEventListener('click', () => vscode.postMessage({ type: editOnly ? 'cancel' : 'clear' }));
+    chgBtn.addEventListener('click', () => vscode.postMessage({ type: 'pickTerminal' }));
+
+    // ---- the list on the right: Favorites | History | Snippets ----
+    const itemsEl = document.getElementById('items');
+    const lfoot = document.getElementById('lfoot');
+    const pop = document.getElementById('pop');
+    let list = { history: [], snippets: [] };
+    let tab = (vscode.getState() || {}).tab || 'hist';
+    let popTimer = 0;
+    function setTab(t) {
+        tab = t;
+        const s = vscode.getState() || {};
+        s.tab = t;
+        vscode.setState(s);
+        renderList();
+    }
+    for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => setTab(b.dataset.tab));
+    function when(ms) {
+        const d = new Date(ms), now = new Date();
+        const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + hm;
+    }
+    function btn(text, title, onClick, cls) {
+        const b = document.createElement('button');
+        b.className = 'ib' + (cls ? ' ' + cls : '');
+        b.textContent = text;
+        b.title = title;
+        b.setAttribute('aria-label', title);
+        b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+        return b;
+    }
+    function hidePop() { clearTimeout(popTimer); pop.hidden = true; }
+    function showPop(row, it, kind) {
+        clearTimeout(popTimer);
+        popTimer = setTimeout(() => {
+            pop.textContent = '';
+            const pre = document.createElement('pre');
+            pre.textContent = it.code;
+            pop.appendChild(pre);
+            const lines = [];
+            if (kind === 'h') {
+                if (it.values.length) lines.push('with ' + it.values.map(v => v[0] + ' = ' + v[1]).join(' \\u00b7 '));
+                if (it.object) lines.push('object: ' + it.object);
+                lines.push('ran ' + when(it.at) + (it.ns ? ' in ' + it.ns : '') + (it.terminal ? ' on ' + it.terminal : '') + (it.runs > 1 ? ' \\u00b7 ' + it.runs + ' runs' : ''));
+            } else {
+                lines.push('Snippet \\u201c' + it.name + '\\u201d \\u00b7 asks which namespace when it runs');
+            }
+            const pm = document.createElement('div');
+            pm.className = 'pm';
+            pm.textContent = lines.join('\\n');
+            pop.appendChild(pm);
+            pop.hidden = false;
+            const r = row.getBoundingClientRect();
+            const w = pop.offsetWidth, h = pop.offsetHeight;
+            let x = r.left - w - 6;                                        // left of the list, next to the row
+            const beside = x >= 4;
+            if (!beside) x = Math.max(4, Math.min(r.left, window.innerWidth - w - 4));
+            let y = beside ? r.top : r.bottom + 4;                         // under the row when it cannot go beside it
+            if (y + h > window.innerHeight - 4) y = Math.max(4, window.innerHeight - h - 4);
+            pop.style.left = x + 'px';
+            pop.style.top = y + 'px';
+        }, 250);
+    }
+    function renderList() {
+        const favs = list.history.filter(e => e.fav);
+        const counts = { fav: favs.length, hist: list.history.length, snip: list.snippets.length };
+        for (const b of document.querySelectorAll('.tabs button')) {
+            b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+            b.querySelector('.n').textContent = counts[b.dataset.tab] ? String(counts[b.dataset.tab]) : '';
+        }
+        hidePop();
+        itemsEl.textContent = '';
+        const kind = tab === 'snip' ? 's' : 'h';
+        const rows = tab === 'fav' ? favs : tab === 'hist' ? list.history : list.snippets;
+        if (rows.length === 0) {
+            const e = document.createElement('div');
+            e.className = 'lempty';
+            e.textContent = tab === 'fav' ? 'Star \\u2606 a History entry to keep it here. Favorites stay when the history is cleared.'
+                : tab === 'hist' ? 'Code you run from this tab shows here: filled in and run, or pasted here and run.'
+                : 'No snippets yet. Save as snippet keeps the code that is in the box.';
+            itemsEl.appendChild(e);
+        }
+        for (const it of rows) {
+            const row = document.createElement('div');
+            row.className = 'item';
+            row.tabIndex = 0;
+            row.setAttribute('role', 'listitem');
+            if (kind === 'h') row.appendChild(btn(it.fav ? '\\u2605' : '\\u2606', it.fav ? 'Remove from Favorites' : 'Add to Favorites',
+                () => vscode.postMessage({ type: 'itemFav', id: it.id, fav: !it.fav }), 'star' + (it.fav ? '' : ' off')));
+            const t = document.createElement('span');
+            t.className = 't';
+            if (kind === 's') { const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name; t.appendChild(nm); }
+            t.appendChild(document.createTextNode(it.title));
+            row.appendChild(t);
+            if (kind === 'h') {
+                const m = document.createElement('span');
+                m.className = 'm';
+                m.textContent = when(it.at) + (it.ns ? ' \\u00b7 ' + it.ns : '') + (it.runs > 1 ? ' \\u00b7 ' + it.runs + '\\u00d7' : '');
+                row.appendChild(m);
+            }
+            const acts = document.createElement('span');
+            acts.className = 'acts';
+            acts.appendChild(btn('\\u25b6', kind === 'h' ? 'Run it again now (same values)' : 'Run it now (fill-in first when it has variables)',
+                () => vscode.postMessage({ type: 'itemRun', kind, id: it.id })));
+            if (kind === 'h') {
+                acts.appendChild(btn('+', 'Add to Snippets', () => vscode.postMessage({ type: 'itemSnippet', id: it.id })));
+                acts.appendChild(btn('\\u00d7', 'Delete from History', () => vscode.postMessage({ type: 'itemDelete', id: it.id })));
+            }
+            row.appendChild(acts);
+            const load = () => { hidePop(); vscode.postMessage({ type: 'itemLoad', kind, id: it.id }); };
+            row.addEventListener('click', load);
+            row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) { e.preventDefault(); load(); } });
+            row.addEventListener('mouseenter', () => showPop(row, it, kind));
+            row.addEventListener('mouseleave', hidePop);
+            row.addEventListener('focus', () => showPop(row, it, kind));
+            row.addEventListener('blur', hidePop);
+            itemsEl.appendChild(row);
+        }
+        lfoot.textContent = '';
+        const note = document.createElement('span');
+        if (tab === 'hist') {
+            const plain = list.history.filter(e => !e.fav).length;
+            note.textContent = list.history.length ? list.history.length + ' kept' : '';
+            lfoot.appendChild(note);
+            const c = btn('Clear history', 'Delete the History (Favorites stay)', () => vscode.postMessage({ type: 'historyClear' }));
+            c.disabled = plain === 0;
+            lfoot.appendChild(c);
+        } else {
+            note.textContent = tab === 'fav' ? 'Favorites stay when the history is cleared' : 'Rename, edit and delete them in the Snippets tab';
+            lfoot.appendChild(note);
+        }
+    }
+    renderList();
     vscode.postMessage({ type: 'ready' });
 })();
 </script>
@@ -2245,3 +2779,10 @@ async function handleFailedLogin(session: IrisSession) {
 }
 // npm run compile - to compile the extension
 // vsce package --skip-license
+
+/** For the tests (scripts/fillin-selftest.js): the Fill-in tab's provider, Ctrl+Alt+R's pipeline and the context. */
+export const _fillInForTests = {
+    FillInViewProvider,
+    sendCodeToIris,
+    setContext: (c: vscode.ExtensionContext) => { extContext = c; }
+};

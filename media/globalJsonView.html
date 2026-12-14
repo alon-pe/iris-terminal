@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{CSP}} 'unsafe-inline'; script-src 'nonce-{{NONCE}}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global</title>
+<style>
+:root{
+  --bg:var(--vscode-editor-background,#1e1e1e);
+  --fg:var(--vscode-foreground,#cccccc);
+  --strong:var(--vscode-editor-foreground,#e8e8e8);
+  --dim:var(--vscode-descriptionForeground,#9d9d9d);
+  --bd:var(--vscode-panel-border,var(--vscode-editorGroup-border,#3c3c3c));
+  --side:var(--vscode-sideBar-background,#252526);
+  --key:var(--vscode-debugTokenExpression-name,#9cdcfe);
+  --str:var(--vscode-debugTokenExpression-string,#ce9178);
+  --num:var(--vscode-debugTokenExpression-number,#b5cea8);
+  --bool:var(--vscode-debugTokenExpression-boolean,#569cd6);
+  --sel:var(--vscode-list-activeSelectionBackground,#04395e);
+  --selfg:var(--vscode-list-activeSelectionForeground,inherit);
+  --hover:var(--vscode-list-hoverBackground,#2a2d2e);
+  --btn:var(--vscode-button-background,#0e639c);
+  --btnfg:var(--vscode-button-foreground,#ffffff);
+  --btn2:var(--vscode-button-secondaryBackground,#3a3d41);
+  --btn2fg:var(--vscode-button-secondaryForeground,#ffffff);
+  --inp:var(--vscode-input-background,#3c3c3c);
+  --inpfg:var(--vscode-input-foreground,#cccccc);
+  --inpbd:var(--vscode-input-border,transparent);
+  --focus:var(--vscode-focusBorder,#007fd4);
+  --link:var(--vscode-textLink-foreground,#3794ff);
+  --warn:var(--vscode-editorWarning-foreground,#e2c08d);
+  --err:var(--vscode-errorForeground,#f48771);
+  --mono:var(--vscode-editor-font-family,Consolas,'Courier New',monospace);
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,'Segoe UI',sans-serif);display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus{outline:1px solid var(--focus);outline-offset:-1px}
+.mono{font-family:var(--mono)}
+/* header */
+.head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 20px;padding:14px 18px 10px;border-bottom:1px solid var(--bd);flex:none}
+.ref{flex:999 1 380px;min-width:0}
+.crumbs{display:flex;flex-wrap:wrap;align-items:baseline;font-family:var(--mono);font-size:17px;font-weight:700;color:var(--strong)}
+.crumbs .sep{color:var(--dim);font-weight:400}
+.crumbs button{background:none;border:0;padding:0 1px;font:inherit;color:inherit}
+.crumbs button:hover{color:var(--link);text-decoration:underline}
+.crumbs .n{color:var(--num)}.crumbs .s{color:var(--str)}.crumbs .j{color:var(--key)}
+.meta{margin-top:5px;display:flex;flex-wrap:wrap;gap:3px 14px;font-size:12px;color:var(--dim)}
+.meta .ns{color:var(--link)}
+.meta .warn{color:var(--warn)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b1,.b2{height:30px;padding:0 13px;border:0;border-radius:2px;display:inline-flex;align-items:center;gap:6px}
+.b1{background:var(--btn);color:var(--btnfg)}.b2{background:var(--btn2);color:var(--btn2fg)}
+.b1:hover,.b2:hover{filter:brightness(1.12)}
+.b1:disabled{opacity:.6;cursor:default}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin svg{animation:spin 1s linear infinite}
+/* toolbar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 18px;border-bottom:1px solid var(--bd);flex:none}
+.seg{display:flex;border:1px solid var(--bd);border-radius:2px;overflow:hidden}
+.seg button{height:26px;padding:0 13px;border:0;background:none}
+.seg button+button{border-left:1px solid var(--bd)}
+.seg button[aria-pressed=true]{background:var(--btn);color:var(--btnfg)}
+#filter{flex:1 1 220px;min-width:150px;height:26px;padding:0 9px;border:1px solid var(--inpbd);border-radius:2px;background:var(--inp);color:var(--inpfg);font:inherit}
+.ib{width:28px;height:26px;border:0;border-radius:3px;background:none;display:inline-flex;align-items:center;justify-content:center}
+.ib:hover{background:var(--hover)}
+.count{font-family:var(--mono);font-size:12px;color:var(--dim)}
+/* body */
+.main{flex:1;display:flex;flex-wrap:wrap;min-height:0;overflow:auto}
+.left{flex:999 1 520px;min-width:0;padding:6px 0 20px;border-right:1px solid var(--bd);overflow:auto;max-height:100%}
+.right{flex:1 1 300px;min-width:0;padding:14px 18px 20px;background:var(--side);overflow:auto;max-height:100%}
+.own{display:flex;align-items:baseline;gap:8px;padding:5px 18px 6px 40px;border-bottom:1px dashed var(--bd);margin-bottom:4px;font-family:var(--mono)}
+.own .l{font-family:var(--vscode-font-family,sans-serif);font-size:12px;color:var(--dim)}
+.tree{font-family:var(--mono);font-size:var(--vscode-editor-font-size,13px)}
+.row{display:flex;align-items:center;min-height:26px;padding-right:10px}
+.row.on{background:var(--sel);color:var(--selfg)}
+.tw{width:22px;height:22px;flex:none;border:0;border-radius:3px;background:none;display:inline-flex;align-items:center;justify-content:center;color:var(--fg)}
+.tw:hover{background:var(--hover)}
+.tw svg{transition:transform .1s}
+.tw.open svg{transform:rotate(90deg)}
+.tw.none{visibility:hidden}
+.pick{flex:1;min-width:0;display:flex;align-items:baseline;gap:7px;text-align:left;background:none;border:0;padding:3px 6px;border-radius:3px;font:inherit}
+.row:not(.on) .pick:hover{background:var(--hover)}
+.k{white-space:nowrap}
+.k.g-n{color:var(--num)}.k.g-s{color:var(--str)}.k.j{color:var(--key)}
+.c{color:var(--dim)}
+.v{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.v.str{color:var(--str)}.v.num{color:var(--num)}.v.bool{color:var(--bool)}
+.tag{font-family:var(--vscode-font-family,sans-serif);font-size:10.5px;font-weight:600;color:var(--warn);border:1px solid var(--warn);border-radius:9px;padding:0 7px;white-space:nowrap;opacity:.9}
+.pre{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cnt{color:var(--dim);font-size:12px;padding:0 8px;white-space:nowrap}
+.oa{opacity:0;height:22px;padding:0 8px;border:1px solid var(--bd);border-radius:3px;background:var(--side);font-family:var(--vscode-font-family,sans-serif);font-size:11.5px;white-space:nowrap}
+.oa.json{color:var(--warn);border-color:var(--warn)}
+.row:hover .oa,.row:focus-within .oa,.row.on .oa{opacity:1}
+.more{padding:8px 40px;color:var(--dim);font-family:var(--vscode-font-family,sans-serif)}
+.empty{padding:22px 28px;color:var(--dim)}
+pre.json{margin:0;padding:8px 18px;font-family:var(--mono);font-size:var(--vscode-editor-font-size,13px);line-height:1.55;color:var(--str);white-space:pre;overflow:auto}
+/* side */
+.h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-top:16px}
+.h:first-child{margin-top:0}
+.pathrow{margin-top:8px;display:flex;gap:8px;align-items:flex-start}
+.pathrow code{flex:1;min-width:0;font-family:var(--mono);color:var(--key);overflow-wrap:anywhere}
+.sb{height:24px;padding:0 9px;border:1px solid var(--bd);border-radius:3px;background:none;font-size:12px;white-space:nowrap}
+.sb:hover{background:var(--hover)}
+.box{margin-top:6px;padding:7px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:3px;font-family:var(--mono);color:var(--str);overflow-wrap:anywhere;white-space:pre-wrap}
+.box.num{color:var(--num)}
+.pieces{margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.pc{display:flex;gap:10px;padding:3px 8px;border-radius:3px;background:var(--bg);font-family:var(--mono);font-size:12.5px}
+.pc .i{color:var(--dim);width:22px;text-align:right;flex:none}
+.pc .t{color:var(--str);flex:1;min-width:0;overflow-wrap:anywhere}
+.pc .e{color:var(--dim);font-style:italic}
+pre.sj{margin:6px 0 0;padding:8px 10px;background:var(--bg);border:1px solid var(--bd);border-radius:3px;font-family:var(--mono);font-size:12.5px;line-height:1.5;color:var(--str);white-space:pre;max-height:420px;overflow:auto}
+.note{margin:14px 0 0;color:var(--dim)}
+.side-open{margin-top:16px}
+.foot{padding:4px 18px;border-top:1px solid var(--bd);color:var(--dim);font-size:12px;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;flex:none}
+.foot .err{color:var(--err)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="head">
+  <div class="ref">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="meta" id="meta"></div>
+  </div>
+  <div class="acts">
+    <button class="b1" id="refresh" title="Read it from the server again"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg><span>Refresh</span></button>
+    <button class="b2" id="openjson" title="Open what is shown as a JSON document beside this tab">Open as JSON</button>
+  </div>
+</div>
+<div class="bar">
+  <div class="seg" role="group" aria-label="View">
+    <button id="vtree" aria-pressed="true">Tree</button><button id="vjson" aria-pressed="false">JSON</button>
+  </div>
+  <label class="sr" for="filter">Filter keys or values</label>
+  <input id="filter" type="search" placeholder="Filter keys or values…" spellcheck="false">
+  <button class="ib" id="expand" aria-label="Expand all" title="Expand all"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M8 5.5v5M5.5 8h5"/></svg></button>
+  <button class="ib" id="collapse" aria-label="Collapse all" title="Collapse all"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 8h5"/></svg></button>
+  <span class="count" id="count"></span>
+</div>
+<div class="main">
+  <div class="left">
+    <div id="own" class="own" hidden></div>
+    <div id="tree" class="tree" role="tree"></div>
+    <pre id="json" class="json" hidden></pre>
+  </div>
+  <aside class="right" id="side" aria-label="Selected node"></aside>
+</div>
+<div class="foot"><span id="status">Reading…</span><span>Read over the Global Watch connection · nothing is typed into a terminal</span></div>
+<script nonce="{{NONCE}}">
+const vscode = acquireVsCodeApi();
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SEP = '\u0001';
+const MAX_ROWS = 20000;                        // rows drawn at once (the rest: "… more")
+const isNum = s => /^-?(?:0|[1-9]\d*)?(?:\.\d*[1-9])?$/.test(String(s)) && s !== '' && s !== '-';
+
+// ---- what the extension sends: { name, namespace, refNs, server, base (subs), json (keys in the base's JSON value),
+//      rows, readAt, truncated, max, part } ----
+let D = null;
+let tree = null;              // the base node, built from the rows
+let st = Object.assign({ open: {}, sel: null, view: 'tree', filter: '' }, vscode.getState() || {});
+const save = () => vscode.setState({ open: st.open, sel: st.sel, view: st.view, filter: st.filter });
+
+const subTxt = s => s.t === 'n' ? s.v : '"' + s.v.replace(/"/g, '""') + '"';
+const gref = subs => '^' + (D.refNs ? '["' + D.refNs + '"]' : '') + D.name + (subs.length ? '(' + subs.map(subTxt).join(',') + ')' : '');
+const refOf = n => gref(D.base.concat(n.gsubs)) + (n.jpath.length ? ' › ' + n.jpath.join('.') : '');
+
+/** JSON inside a value: a node per key / item (kind j). */
+function fromJson(x, gsubs, jpath) {
+  if (x !== null && typeof x === 'object') {
+    const arr = Array.isArray(x);
+    const keys = arr ? x.map((_, i) => String(i)) : Object.keys(x);
+    return { kind: 'j', box: arr ? 'arr' : 'obj', gsubs, jpath, kids: keys.map(k => Object.assign(fromJson(x[k], gsubs, jpath.concat([k])), { k })) };
+  }
+  return { kind: 'j', jt: x === null ? 'null' : typeof x, v: x === null ? 'null' : String(x), gsubs, jpath };
+}
+/** The rows (all below the base, in $ORDER) -> one tree; a value that is JSON is opened up under its node. */
+function build(rows, base) {
+  const root = { kind: 'g', k: null, v: null, gsubs: [], jpath: [], kids: [], map: new Map() };
+  for (const r of rows) {
+    if (r.subs.length < base.length) continue;
+    let n = root;
+    const rel = r.subs.slice(base.length);
+    rel.forEach((s, i) => {
+      let c = n.map.get(s.v);
+      if (!c) { c = { kind: 'g', k: s.v, t: s.t, v: null, gsubs: rel.slice(0, i + 1), jpath: [], kids: [], map: new Map() }; n.map.set(s.v, c); n.kids.push(c); }
+      n = c;
+    });
+    if (r.value !== null && r.value !== undefined) { n.v = r.value; n.cut = !!r.valueCut; }
+  }
+  const attach = n => {
+    n.kids.forEach(attach);
+    if (n.v && !n.cut && /^\s*[\[{]/.test(n.v)) {
+      try {
+        const j = fromJson(JSON.parse(n.v), n.gsubs, []);
+        if (j.kids) { n.json = j; n.box = j.box; if (!n.kids.length) n.kids = j.kids; }
+      } catch (e) { /* not JSON: the text */ }
+    }
+    if (!n.kids.length) n.kids = null;
+  };
+  attach(root);
+  return root;
+}
+const shownRoot = () => { let n = tree; for (const k of D.json) { n = (n && n.kids || []).find(c => c.kind === 'j' && c.k === k); } return n || tree; };
+const idOf = n => n.gsubs.map(s => s.v).concat(n.jpath.length ? ['\u0002'].concat(n.jpath) : []).join(SEP);
+function findById(id) {
+  let hit = null;
+  const walk = n => { if (hit) return; if (idOf(n) === id) { hit = n; return; } (n.kids || []).forEach(walk); };
+  walk(tree);
+  return hit;
+}
+function leafText(n) {
+  if (n.kind === 'j') return n.jt === 'string' ? JSON.stringify(n.v) : n.v;
+  return isNum(n.v) ? n.v : '"' + n.v + '"' + (n.cut ? '…' : '');
+}
+const leafCls = n => n.kind === 'j' ? (n.jt === 'string' ? 'str' : n.jt === 'number' ? 'num' : 'bool') : (isNum(n.v) ? 'num' : 'str');
+/** JSON text in the global's order; a value that is JSON goes in as JSON; a node's own value under "". */
+function ser(n, d) {
+  const pad = x => ' '.repeat(x * 2);
+  if (n.kind === 'j' && !n.kids) return n.jt === 'string' ? JSON.stringify(n.v) : n.v;
+  if (n.json && n.kind === 'g' && n.kids !== n.json.kids) return ser(n.json, d);
+  if (n.kind === 'g' && !n.kids) return n.v === null ? 'null' : (isNum(n.v) ? n.v : JSON.stringify(n.v + (n.cut ? '…' : '')));
+  const arr = n.box === 'arr' && n.kind === 'j' || (n.json && n.json.box === 'arr' && n.kids === n.json.kids);
+  const parts = [];
+  if (n.kind === 'g' && !n.json && n.v !== null) parts.push(pad(d + 1) + '"": ' + (isNum(n.v) ? n.v : JSON.stringify(n.v)));
+  n.kids.forEach(c => parts.push(pad(d + 1) + (arr ? '' : JSON.stringify(c.k) + ': ') + ser(c, d + 1)));
+  if (!parts.length) return arr ? '[]' : '{}';
+  return (arr ? '[' : '{') + '\n' + parts.join(',\n') + '\n' + pad(d) + (arr ? ']' : '}');
+}
+/** "83 nodes" for a global level, "8 keys" / "3 items" inside JSON. */
+function sizeText() {
+  const r = shownRoot();
+  if (r.kind === 'j' || D.json.length) { const k = (r.kids || []).length; return r.box === 'arr' ? k + ' item' + (k === 1 ? '' : 's') : k + ' key' + (k === 1 ? '' : 's'); }
+  const c = countG(tree);
+  return c + ' node' + (c === 1 ? '' : 's') + ' below';
+}
+const countG = n => { let c = 0; (n.kids || []).forEach(k => { if (k.kind === 'g') c += 1 + countG(k); }); return c; };
+
+// ---- drawing ----
+let rows = [];
+function drawHead() {
+  const c = [];
+  const btn = (label, cls, go, tip) => c.push('<button class="' + cls + '" data-go="' + esc(JSON.stringify(go)) + '" title="' + esc(tip) + '">' + esc(label) + '</button>');
+  btn('^' + (D.refNs ? '["' + D.refNs + '"]' : '') + D.name, '', { subs: [], json: [] }, 'All of ' + gref([]));
+  if (D.base.length) {
+    c.push('<span class="sep">(</span>');
+    D.base.forEach((s, i) => {
+      if (i) c.push('<span class="sep">,</span>');
+      const up = D.base.slice(0, i + 1);
+      btn(subTxt(s), s.t === 'n' ? 'n' : 's', { subs: up, json: [] }, gref(up) + ' and everything below it');
+    });
+    c.push('<span class="sep">)</span>');
+  }
+  D.json.forEach((k, i) => {
+    c.push('<span class="sep">' + (i ? '.' : ' › ') + '</span>');
+    btn(k, 'j', { subs: D.base, json: D.json.slice(0, i + 1) }, gref(D.base) + ' › ' + D.json.slice(0, i + 1).join('.'));
+  });
+  $('crumbs').innerHTML = c.join('');
+  const m = ['<span><span class="ns">' + esc(D.namespace) + '</span> on ' + esc(D.server) + '</span>',
+    '<span>' + sizeText() + (D.part ? ' (part of ' + esc(D.part) + ')' : '') + '</span>',
+    '<span>read ' + esc(D.readAt) + '</span>'];
+  if (D.truncated) m.push('<span class="warn">only the first ' + D.max + ' nodes</span>');
+  m.push('<span>Click the name or a subscript to go to that level</span>');
+  $('meta').innerHTML = m.join('');
+  document.title = refOf(shownRoot());
+}
+function draw() {
+  if (!D) return;
+  const root = shownRoot();
+  const f = st.filter.toLowerCase();
+  const own = n => (n.k || '').toLowerCase().includes(f) || (!n.json && n.v !== null && n.v !== undefined && String(n.v).toLowerCase().includes(f));
+  const memo = new Map();
+  const hit = n => { if (!f) return true; if (memo.has(n)) return memo.get(n); const h = own(n) || (n.kids || []).some(hit); memo.set(n, h); return h; };
+  rows = [];
+  let matches = 0, more = 0;
+  const walk = (n, depth) => {
+    for (const c of n.kids || []) {
+      if (!hit(c)) continue;
+      if (f && own(c)) matches++;
+      if (rows.length >= MAX_ROWS) { more++; continue; }
+      const id = idOf(c);
+      const open = !!c.kids && (!!st.open[id] || !!f);
+      rows.push({ n: c, id, depth, open });
+      if (open) walk(c, depth + 1);
+    }
+  };
+  walk(root, 0);
+  // the shown node's own value (a level that also has nodes below)
+  const showOwn = !f && root.kind === 'g' && !root.json && root.kids && root.v !== null;
+  $('own').hidden = !showOwn;
+  if (showOwn) $('own').innerHTML = '<span class="l">value of ' + esc(refOf(root)) + '</span><span class="c">:</span><span class="v ' + leafCls(root) + '">' + esc(leafText(root)) + '</span>';
+  const h = rows.map((r, i) => {
+    const n = r.n, isG = n.kind === 'g';
+    const key = isG ? (n.t === 'n' ? n.k : '"' + n.k + '"') : n.k;
+    const kc = isG ? (n.t === 'n' ? 'g-n' : 'g-s') : 'j';
+    let mid = '';
+    if (!n.kids && n.v !== null && n.v !== undefined) mid = '<span class="c">:</span><span class="v ' + leafCls(n) + '" dir="auto">' + esc(leafText(n)) + '</span>';
+    else if (isG && n.v !== null && !n.json && n.kids) mid = '<span class="c">:</span><span class="v ' + leafCls(n) + '" dir="auto">' + esc(leafText(n)) + '</span>';
+    if (n.json) mid += '<span class="tag">JSON</span>' + (r.open ? '' : '<span class="pre">' + esc(n.v.length > 90 ? n.v.slice(0, 90) + '…' : n.v) + '</span>');
+    const cnt = n.kids ? (n.kind === 'j' || n.json && n.kids === n.json.kids ? (n.box === 'arr' ? '[' + n.kids.length + ']' : '{' + n.kids.length + '}') : '(' + n.kids.length + ')') : '';
+    const oa = n.kids ? '<button class="oa' + (n.json ? ' json' : '') + '" data-a="alone" data-i="' + i + '" title="' + esc((n.json ? 'Open the JSON in ' : 'Open ') + refOf(n) + ' in its own tab') + '">' + (n.json ? 'Open JSON' : 'Open alone') + '</button>' : '';
+    return '<div class="row' + (st.sel === r.id ? ' on' : '') + '" role="treeitem" aria-level="' + (r.depth + 1) + '"' + (n.kids ? ' aria-expanded="' + r.open + '"' : '') + ' aria-selected="' + (st.sel === r.id) + '" style="padding-left:' + (10 + r.depth * 18) + 'px">' +
+      '<button class="tw' + (r.open ? ' open' : '') + (n.kids ? '' : ' none') + '" data-a="tw" data-i="' + i + '" aria-label="' + (r.open ? 'Collapse ' : 'Expand ') + esc(key) + '"' + (n.kids ? '' : ' tabindex="-1" aria-hidden="true"') + '><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5l4 3.5-4 3.5z" fill="currentColor"/></svg></button>' +
+      '<button class="pick" data-a="sel" data-i="' + i + '"><span class="k ' + kc + '">' + esc(key) + '</span>' + mid + '</button>' +
+      '<span class="cnt">' + cnt + '</span>' + oa + '</div>';
+  });
+  if (more) h.push('<div class="more">… ' + more + ' more rows not drawn. Collapse some, or filter.</div>');
+  if (!rows.length) h.push('<div class="empty">' + (f ? 'Nothing matches “' + esc(st.filter) + '”.' : 'Nothing below this node.') + '</div>');
+  $('tree').innerHTML = h.join('');
+  $('tree').setAttribute('aria-label', refOf(root));
+  $('count').textContent = f ? matches + ' match' + (matches === 1 ? '' : 'es') : '';
+  const tv = st.view === 'tree';
+  $('vtree').setAttribute('aria-pressed', String(tv)); $('vjson').setAttribute('aria-pressed', String(!tv));
+  $('tree').hidden = !tv; $('own').hidden = !tv || !showOwn; $('json').hidden = tv;
+  if (!tv) $('json').textContent = ser(root, 0);
+  drawSide();
+}
+function drawSide() {
+  const n = (st.sel && findById(st.sel)) || shownRoot();
+  const s = [];
+  s.push('<div class="h">' + (n === shownRoot() ? 'This node' : 'Selected node') + '</div>');
+  s.push('<div class="pathrow"><code>' + esc(refOf(n)) + '</code><button class="sb" data-a="copy">Copy path</button></div>');
+  const leaf = !n.kids && n.v !== null && n.v !== undefined;
+  const ownVal = n.kind === 'g' && !n.json && n.kids && n.v !== null;
+  if (leaf || ownVal) {
+    s.push('<div class="h">Value</div><div class="box ' + (leafCls(n) === 'num' ? 'num' : '') + '" dir="auto">' + esc(n.kind === 'g' ? n.v + (n.cut ? '…' : '') : leafText(n)) + '</div>');
+    if (n.kind === 'g' && n.v.includes('*')) {
+      s.push('<div class="h">Pieces (split on *)</div><div class="pieces">' + n.v.split('*').map((t, i) => '<div class="pc"><span class="i">' + (i + 1) + '</span><span class="t' + (t === '' ? ' e' : '') + '" dir="auto">' + (t === '' ? '(empty)' : esc(t)) + '</span></div>').join('') + '</div>');
+    }
+  }
+  if (n.json || (n.kind === 'j' && n.kids)) {
+    s.push('<div class="h">' + (n.json ? 'Value (JSON, stored as text: ' + n.v.length + ' characters)' : 'JSON') + '</div>');
+    s.push('<pre class="sj">' + esc(ser(n.json || n, 0)) + '</pre>');
+  }
+  if (n.kind === 'g' && !n.json && n.kids && n.v === null) s.push('<p class="note">No value of its own, only ' + n.kids.length + ' node' + (n.kids.length === 1 ? '' : 's') + ' below it.</p>');
+  if (n.kids && n !== shownRoot()) s.push('<div class="side-open"><button class="b2" data-a="sidealone">' + (n.json ? 'Open this JSON in its own tab' : 'Open this node in its own tab') + '</button></div>');
+  $('side').innerHTML = s.join('');
+  $('side').dataset.id = idOf(n);
+}
+
+// ---- input ----
+const sel = n => ({ subs: D.base.concat(n.gsubs), json: D.json.concat(n.jpath) });
+$('tree').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const r = rows[+b.dataset.i]; if (!r) return;
+  if (b.dataset.a === 'tw') { if (st.open[r.id]) delete st.open[r.id]; else st.open[r.id] = 1; }
+  else if (b.dataset.a === 'sel') st.sel = r.id;
+  else if (b.dataset.a === 'alone') { vscode.postMessage(Object.assign({ type: 'alone' }, sel(r.n))); return; }
+  save(); draw();
+  const again = $('tree').querySelector('button[data-a="' + b.dataset.a + '"][data-i="' + b.dataset.i + '"]'); if (again) again.focus();
+});
+$('side').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const n = findById($('side').dataset.id) || shownRoot();
+  if (b.dataset.a === 'copy') vscode.postMessage({ type: 'copy', text: refOf(n) });
+  if (b.dataset.a === 'sidealone') vscode.postMessage(Object.assign({ type: 'alone' }, sel(n)));
+});
+$('crumbs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-go]'); if (!b) return;
+  vscode.postMessage(Object.assign({ type: 'go' }, JSON.parse(b.dataset.go)));
+});
+$('refresh').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+$('openjson').addEventListener('click', () => { if (D) vscode.postMessage({ type: 'openJson', title: refOf(shownRoot()), text: ser(shownRoot(), 0) }); });
+$('vtree').addEventListener('click', () => { st.view = 'tree'; save(); draw(); });
+$('vjson').addEventListener('click', () => { st.view = 'json'; save(); draw(); });
+let ft;
+$('filter').value = st.filter;
+$('filter').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => { st.filter = $('filter').value; save(); draw(); }, 120); });
+$('expand').addEventListener('click', () => {
+  const o = {}; let n = 0;
+  const all = x => (x.kids || []).forEach(c => { if (c.kids && n < 3000) { o[idOf(c)] = 1; n++; all(c); } });
+  all(shownRoot()); st.open = o; save(); draw();
+});
+$('collapse').addEventListener('click', () => { st.open = {}; save(); draw(); });
+
+window.addEventListener('message', ev => {
+  const m = ev.data;
+  if (m.type === 'busy') {
+    $('refresh').disabled = m.on; $('refresh').classList.toggle('spin', m.on);
+    if (m.on) $('status').textContent = 'Reading ' + (m.what || '') + '…';
+    return;
+  }
+  if (m.type === 'error') { $('status').innerHTML = '<span class="err">' + esc(m.text) + '</span>'; return; }
+  if (m.type !== 'data') return;
+  const moved = !D || D.name !== m.name || JSON.stringify(D.base) !== JSON.stringify(m.base) || JSON.stringify(D.json) !== JSON.stringify(m.json);
+  D = m;
+  tree = build(m.rows, m.base);
+  if (moved && m.fresh) { st.open = {}; st.sel = null; }
+  if (st.sel && !findById(st.sel)) st.sel = null;
+  // open the first level's first node when nothing is open yet, so there is something to see
+  save();
+  drawHead(); draw();
+  $('status').textContent = m.status || ('Read ' + m.rows.length + ' node' + (m.rows.length === 1 ? '' : 's') + ' of ' + gref(m.base) + ' · ' + m.namespace + ' on ' + m.server + ' · ' + m.readAt);
+});
+vscode.postMessage({ type: 'ready' });
+</script>
+</body>
+</html>

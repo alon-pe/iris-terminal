@@ -1,0 +1,21 @@
+IRIS Terminal Bridge 0.5.16 - "^ Global Watch" status bar button; Node as JSON in the WB tab opens the Global viewer
+
+Overwrite (8):
+  CHANGELOG.md
+  README.md
+  package.json                  (version + setting iris-terminal.globalWatch.statusBar)
+  package-lock.json
+  media/globalInspector.html
+  src/globalInspectorHtml.ts    (generated from the page by npm run compile)
+  src/globalInspectorPanel.ts
+  src/globalJsonFeature.ts
+
+Optional (a test, not part of the extension):
+  scripts/globalinspector-selftest.js
+
+Nothing to add or delete.
+
+Build:  npm run compile   then   vsce package --skip-license
+
+Commit:
+  0.5.16: "^ Global Watch" status bar button opens the WB tab; its Node as JSON opens the Global viewer

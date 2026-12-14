@@ -255,12 +255,13 @@ export class WatchClient extends EventEmitter {
         });
     }
 
-    query(pattern: Pattern, namespace: string, limit: number, valueLimit = 4000): Promise<QueryResult> {
+    /** delim: what $P in a value filter splits the value by. */
+    query(pattern: Pattern, namespace: string, limit: number, valueLimit = 4000, delim?: string, more?: { levels?: boolean }): Promise<QueryResult> {
         if (!NS_RE.test(namespace)) return Promise.reject(new Error(`"${namespace}" is not a valid namespace name`));
         return this.enqueue(async () => {
             const id = this.nextId++;
             const program = buildQueryProgram(pattern, {
-                id, limit, valueLimit, namespace, currentNamespace: this.currentNs || this.defaultNs
+                id, limit, valueLimit, namespace, currentNamespace: this.currentNs || this.defaultNs, delim, levels: more?.levels
             });
             const payload = await this.exec(id, program);
             return parseQueryOutput(payload, id, this.opts.encoding);

@@ -1,0 +1,24 @@
+IRIS Terminal Bridge 0.5.14 - Global Watch: WB value filter + WB reading features
+
+Overwrite (11):
+  CHANGELOG.md
+  README.md
+  package.json
+  package-lock.json
+  media/globalWatch.html
+  src/globalWatchHtml.ts          (generated from media/globalWatch.html by npm run compile)
+  src/patternSyntax.ts
+  src/globalWatch.ts
+  src/watchClient.ts
+  src/watchPanel.ts
+  src/globalJsonFeature.ts
+
+Add (1):
+  scripts/globalwatch-selftest.js   (node scripts/globalwatch-selftest.js after npm run compile)
+
+Nothing to delete.
+
+Build:  npm run compile   then   vsce package --skip-license
+
+Commit:
+  0.5.14: Global Watch value filter (WB syntax) + tree, details, find, copy zw, WB limits; removed only after complete reads
